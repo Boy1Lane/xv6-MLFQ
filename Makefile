@@ -201,7 +201,7 @@ clean:
 	tests/test_crypto tests/test_crypto.exe \
 	test-xv6.out \
 	$(UPROGS)
-	rm -rf scripts/__pycache__
+	rm -rf scripts/__pycache__ tests/__pycache__
 
 # try to generate a unique GDB port
 GDBPORT = $(shell expr `id -u` % 5000 + 25000)

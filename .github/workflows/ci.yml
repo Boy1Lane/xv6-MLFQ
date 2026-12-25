@@ -46,7 +46,7 @@ jobs:
       - name: Checkout Codebase
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      - name: Install Toolchain & QEMU RISC-V (daily APT v2)
+      - name: Install Toolchain & QEMU RISC-V (staged APT)
         uses: ./.github/actions/setup-xv6-toolchain
 
       - name: Run Host Crypto Unit Tests
@@ -98,7 +98,7 @@ jobs:
       - name: Checkout Codebase
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      - name: Install Toolchain & QEMU RISC-V (daily APT v2)
+      - name: Install Toolchain & QEMU RISC-V (staged APT)
         uses: ./.github/actions/setup-xv6-toolchain
         with:
           profile: runtime
@@ -129,7 +129,7 @@ jobs:
       - name: Checkout Codebase
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      - name: Install Toolchain & QEMU RISC-V (daily APT v2)
+      - name: Install Toolchain & QEMU RISC-V (staged APT)
         uses: ./.github/actions/setup-xv6-toolchain
         with:
           profile: runtime
@@ -288,7 +288,7 @@ jobs:
       - name: Checkout Codebase
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      - name: Install Toolchain & QEMU RISC-V (daily APT v2)
+      - name: Install Toolchain & QEMU RISC-V (staged APT)
         uses: ./.github/actions/setup-xv6-toolchain
         with:
           profile: benchmark

@@ -16,6 +16,9 @@ jobs:
     name: Code Quality, Static Analysis & Lint
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env:
+      # Formatting and static analysis do not need cross-compiler detection.
+      TOOLPREFIX: riscv64-unknown-elf-
 
     steps:
       - name: Checkout Codebase
@@ -34,7 +37,7 @@ jobs:
 
       - name: Validate Shell Scripts
         run: |
-          scripts=(scripts/*.sh .github/actions/setup-xv6-toolchain/install.sh)
+          scripts=(scripts/*.sh .github/actions/setup-xv6-toolchain/*.sh)
           for script in "${scripts[@]}"; do bash -n "$script"; done
           shellcheck "${scripts[@]}"
 

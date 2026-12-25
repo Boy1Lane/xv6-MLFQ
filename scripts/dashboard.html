@@ -179,8 +179,9 @@ function delivery(){
   const last=series[latest];
   const scope=r=>JSON.stringify(r.jobs.map(j=>j.name).sort());
   const eligible=(r,i)=>i<latest&&r.status==='success'&&r.attempt===1&&r.commit!==last.commit;
+  const reference=last.apt_policy==='staged'?'daily-v2':'legacy';
   let previous=series.findLastIndex((r,i)=>eligible(r,i)&&scope(r)===scope(last)&&
-    last.apt_policy?.startsWith('daily')&&r.apt_policy==='legacy');
+    last.apt_policy!==reference&&r.apt_policy===reference);
   if(previous<0)previous=series.findLastIndex((r,i)=>eligible(r,i)&&scope(r)===scope(last));
   if(previous<0)previous=series.findLastIndex(eligible);
   options('selected',labels,latest);options('base',labels,previous<0?Math.max(0,latest-1):previous);

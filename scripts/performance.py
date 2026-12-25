@@ -46,7 +46,9 @@ def summarize(run, jobs):
             apt_by_job[job["name"]] = sum(times)
     apt = list(apt_by_job.values())
     policy = "legacy"
-    if any("(daily APT v2)" in s["name"] for s in steps):
+    if any("(staged APT)" in s["name"] for s in steps):
+        policy = "staged"
+    elif any("(daily APT v2)" in s["name"] for s in steps):
         policy = "daily-v2"
     elif any("(daily APT)" in s["name"] for s in steps):
         policy = "daily"

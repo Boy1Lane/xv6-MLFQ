@@ -27,19 +27,31 @@ checksums() {
   (cd "$cache" && sha256sum ./*.deb)
 }
 
+stage_tools() {
+  [[ -n "${GITHUB_ENV:-}" && -n "${GITHUB_PATH:-}" && -s "$cache/SHA256SUMS" ]] || return 1
+  if bash "$(dirname "$0")/stage.sh" "$cache"; then
+    return 0
+  fi
+  echo "::warning::Private toolchain check failed. Using the system package manager."
+  return 1
+}
+
 install_cached() {
   [[ -s "$cache/SHA256SUMS" ]] || return 1
   checksums | cmp -s - "$cache/SHA256SUMS" || return 1
+  if stage_tools; then
+    mode=offline-staged
+    return 0
+  fi
   local empty
   empty=$(mktemp -d)
   touch "$empty/empty.list"
+  mode=offline
   sudo apt-get -o "Dir::Etc::sourcelist=$empty/empty.list" -o "Dir::Etc::sourceparts=$empty" \
     install --no-remove --no-install-recommends -y "$cache"/*.deb "${packages[@]}"
 }
 
-if [[ "$CACHE_HIT" == true ]] && install_cached; then
-  mode=offline
-else
+if [[ "$CACHE_HIT" != true ]] || ! install_cached; then
   mode=refresh
   if [[ "$CACHE_HIT" == true ]]; then
     echo "::warning::Cached packages unusable. Refreshing from Ubuntu."
@@ -69,12 +81,19 @@ else
     fi
     download
   fi
-  # Save only archives selected by APT, before its post-install cleanup.
+  # Never mix a rejected cache with a fresh download.
+  if [[ "$CACHE_HIT" == true ]]; then
+    cache=$(mktemp -d)
+  fi
   if compgen -G "$stage/*.deb" >/dev/null; then
     cp "$stage"/*.deb "$cache/"
     checksums > "$cache/SHA256SUMS"
   fi
-  sudo apt-get "${opts[@]}" install -y --no-download --no-install-recommends "${packages[@]}"
+  if stage_tools; then
+    mode=refresh-staged
+  else
+    sudo apt-get "${opts[@]}" install -y --no-download --no-install-recommends "${packages[@]}"
+  fi
 fi
 
 echo "APT $PROFILE · $mode · ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"
