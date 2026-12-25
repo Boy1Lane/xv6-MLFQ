@@ -248,6 +248,8 @@ jobs:
         with:
           image-ref: xv6-edr-mlfq:ci
           vuln-type: os,library
+          # Reuse the database on disk without saving the same cache key twice.
+          cache: false
           severity: CRITICAL
           ignore-unfixed: true
           format: table

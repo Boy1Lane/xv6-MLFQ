@@ -166,6 +166,14 @@ class QEMU(object):
         os.kill(kids[0], signal.SIGKILL)
 
     def stop(self):
+        # Ask the -nographic monitor to exit before terminating make. Otherwise
+        # make may exit first while QEMU still owns the disk on the next boot.
+        if self.proc.poll() is None:
+            try:
+                self.cmd(b'\x01x')
+                self.proc.wait(timeout=3)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
         if self.proc.poll() is None:
             if os.name == "nt":
                 run(
@@ -190,6 +198,10 @@ class QEMU(object):
         except subprocess.TimeoutExpired:
             self.proc.kill()
             self.proc.wait()
+        # The console pipe is inherited by the emulator, including on fallback.
+        self._reader_thread.join(timeout=3)
+        if self._reader_thread.is_alive():
+            raise RuntimeError('QEMU console still open after shutdown')
 
     def read(self):
         updated = False
