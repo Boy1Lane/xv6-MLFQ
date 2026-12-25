@@ -153,12 +153,12 @@ The workflows pin external actions to commit SHAs and default to read-only repos
 
 | Event | Checks and delivery |
 | --- | --- |
-| Pull request to `main` or `master` | Lint, host and release tooling tests, QEMU boot checks, three test shards, quick usertests, Docker smoke test and Trivy. Adding `run-benchmark` starts a run with benchmarks. |
+| Pull request to `main` or `master` | Lint, host and release tooling tests, QEMU boot checks, three parallel test shards on one runner, single-hart reparent and SMP quick usertests, Docker smoke test and Trivy. Adding `run-benchmark` starts a run with benchmarks. |
 | Push to `main` or `master` | Same checks plus a five-run benchmark gate. Only `main` promotes the scanned image to GHCR under `main` and `sha-<short-sha>`. |
 | Release workflow dispatched manually | Test a candidate with all gates, including the benchmark. No registry or release publishing, even when dispatched against a tag. |
 | Push a valid release tag such as `v1.2.3` | Reuse the full CI workflow, push and attest the scanned image, then attest and publish the tested tarball and `SHA256SUMS`. |
 
-CI packages both kernels and one pristine filesystem once. Each QEMU job verifies the original archive digest and boots a private disk copy. The image promotion job checks the scanned image ID after import and attests its pushed registry digest. The Docker toolchain smoke build is separate from the release bundle.
+CI packages both kernels and one pristine filesystem once. Each QEMU job verifies the original archive digest and boots a private disk copy. BuildKit exports one compressed OCI archive. CI checks its config digest against the Docker image ID used for smoke tests and Trivy. After all gates pass, a separate job checks the manifest digest, copies the compressed layers to GHCR with Skopeo and attests the same digest. The Docker toolchain smoke build is separate from the release bundle.
 
 The benchmark job uploads raw samples in `benchmark.json` alongside the existing CSV and chart. It warns about changes against comparable successful main builds. The original MLFQ vs RR checks remain mandatory. The separate **Performance dashboard** workflow publishes an Actions artifact after trusted pushes. GitHub Pages is opt-in. The manual **Scheduler profiling** workflow runs a 1–4 CPU matrix outside release gates.
 

@@ -59,6 +59,8 @@ python3 scripts/compare_docker.py
 python3 scripts/performance.py dashboard --history docs/performance-snapshot.json --lab performance-output
 ```
 
+CI runs `python3 scripts/compare_ci.py --prebuilt prebuilt --suite` once. All three shards share one runner and one verified download. Only the build job needs the cross-compiler. A failure preserves per-shard logs and fails the job. The benchmark and usertests still run on separate hosts. Compare the combined Docker build and promotion jobs across versions because the OCI import is now a separate step.
+
 The QEMU comparison runs the same eight tests against the same archive, alternating serial-first and parallel-first order across three pairs. Each worker has its own disk and logs. Any failed test aborts the measurement. The wall clock includes test process and VM startup. Summed worker seconds add each shard's duration even when they overlap. The calculation excludes hosted runner provisioning, cache transfers and other CI jobs.
 
 Docker compares one `--no-cache` layer rebuild with an immediate repeat using the same Dockerfile. The base image was already available. The experiment leaves shared caches intact. Package downloads, host load and image export can dominate the rebuild. Docker and some QEMU tests overlapped on this host. These results describe a local experiment.

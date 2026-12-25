@@ -2,6 +2,9 @@ name: 'Setup RISC-V Toolchain & QEMU'
 description: 'Install RISC-V cross-compiler and QEMU with APT archive caching and Ubuntu mirror fallback'
 
 inputs:
+  runtime-only:
+    description: 'Skip the compiler for verified prebuilt bundles'
+    default: 'false'
   extra-packages:
     description: 'Space-separated extra apt packages to install'
     required: false
@@ -33,6 +36,7 @@ runs:
       shell: bash
       env:
         CACHE_DIR: ${{ runner.temp }}/apt-cache
+        RUNTIME_ONLY: ${{ inputs.runtime-only }}
         EXTRA_PACKAGES: ${{ inputs.extra-packages }}
       run: |
         set -euo pipefail
@@ -48,14 +52,10 @@ runs:
           -o "Dir::Cache::Archives=$CACHE_DIR"
         )
 
-        PKGS=(
-          build-essential
-          gcc-riscv64-unknown-elf
-          binutils-riscv64-unknown-elf
-          qemu-system-misc
-          perl
-          python3
-        )
+        PKGS=(make qemu-system-misc python3)
+        if [[ "$RUNTIME_ONLY" != true ]]; then
+          PKGS+=(build-essential gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf perl)
+        fi
         if [ -n "${EXTRA_PACKAGES// }" ]; then
           read -ra EXTRA <<< "$EXTRA_PACKAGES"
           PKGS+=("${EXTRA[@]}")

@@ -19,7 +19,7 @@ SHARDS = {
 }
 
 
-def measure(prebuilt, parallel):
+def measure(prebuilt, parallel, verbose=False):
     def shard(name):
         start = time.perf_counter()
         # The harness already isolates guest disks. Also isolate failure logs.
@@ -32,8 +32,9 @@ def measure(prebuilt, parallel):
                     [sys.executable, "scripts/test-xv6.py", "--prebuilt", prebuilt, test],
                     cwd=work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                 )
+                if verbose or result.returncode:
+                    print(f"=== {name}: {test} ===\n{result.stdout}", flush=True)
                 if result.returncode:
-                    print(result.stdout, file=sys.stderr)
                     log = work / "test-xv6.out"
                     if log.exists():
                         log.replace(f"{name}-run.log")
@@ -50,9 +51,13 @@ def measure(prebuilt, parallel):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prebuilt", type=Path, required=True)
+    parser.add_argument("--suite", action="store_true", help="Run all CI shards once on this host")
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--output", type=Path, default=Path("performance-output/ci_comparison.json"))
     args = parser.parse_args()
+    if args.suite:
+        print(measure(args.prebuilt.resolve(), parallel=True, verbose=True))
+        return
     if args.repeats < 1:
         parser.error("repeats must be positive")
     info = dict(line.split("=", 1) for line in (args.prebuilt / "BUILD_INFO.txt").read_text().splitlines())

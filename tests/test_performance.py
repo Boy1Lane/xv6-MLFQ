@@ -79,8 +79,25 @@ class PerformanceTests(unittest.TestCase):
 
     def test_shards_match_pipeline(self):
         workflow = Path(".github/workflows/ci.yml").read_text()
-        for name, tests in compare_ci.SHARDS.items():
-            self.assertIn(f"shard: {name}\n            targets: {' '.join(tests)}", workflow)
+        self.assertIn("scripts/compare_ci.py --prebuilt prebuilt --suite", workflow)
+        self.assertCountEqual(
+            [test for group in compare_ci.SHARDS.values() for test in group],
+            "edr edr_evasion global_pressure security unquarantine persistent_log mlfq false_positive".split(),
+        )
+
+    def test_usertests_fails_on_serial_error_without_waiting_for_timeout(self):
+        harness = self.harness
+        vm = object.__new__(harness["QEMU"])
+        vm.read = unittest.mock.Mock()
+        vm.stop = unittest.mock.Mock()
+        for message in ("test reparent: FAILED", "SOME TESTS FAILED", "panic: wait"):
+            vm.output = message + "\n"
+            with patch("builtins.print"), patch("time.sleep", side_effect=[None]), \
+                    self.assertRaises(SystemExit) as error:
+                vm.monitor("^ALL TESTS PASSED", failure=harness["USERTEST_FAILURE"])
+            self.assertEqual(error.exception.code, 1)
+            vm.stop.assert_called_once()
+            vm.stop.reset_mock()
 
     def test_dashboard_preserves_data_without_executing_job_names(self):
         data = {"history": [], "repo": "org/project", "job": "</script><script>bad()</script>"}

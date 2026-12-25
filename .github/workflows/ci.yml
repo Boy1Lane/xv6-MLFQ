@@ -90,26 +90,19 @@ jobs:
           retention-days: 7
 
   edr-mlfq-tests:
-    name: Security & Scheduler Suite (${{ matrix.shard }})
+    name: Security & Scheduler Suite (3 local shards)
     needs: kernel-build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - shard: edr-detection
-            targets: edr edr_evasion global_pressure
-          - shard: edr-security-ops
-            targets: security unquarantine persistent_log
-          - shard: mlfq-and-workloads
-            targets: mlfq false_positive
     steps:
       - name: Checkout Codebase
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Install Toolchain & QEMU RISC-V
         uses: ./.github/actions/setup-xv6-toolchain
+        with:
+          runtime-only: 'true'
+          cache-suffix: runtime
 
       - uses: ./.github/actions/fetch-xv6
         with:
@@ -117,21 +110,14 @@ jobs:
           sha256: ${{ needs.kernel-build.outputs.sha256 }}
 
       - name: Execute Suite Targets
-        env:
-          TARGETS: ${{ matrix.targets }}
-        run: |
-          set -euo pipefail
-          for t in $TARGETS; do
-            echo "=== $t ==="
-            python3 scripts/test-xv6.py --prebuilt prebuilt "$t"
-          done
+        run: python3 scripts/compare_ci.py --prebuilt prebuilt --suite
 
       - name: Upload QEMU Failure Log
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: qemu-failure-log-${{ matrix.shard }}
-          path: test-xv6.out
+          name: qemu-failure-log-suite
+          path: '*-run.log'
           if-no-files-found: ignore
           retention-days: 7
 
@@ -146,11 +132,17 @@ jobs:
 
       - name: Install Toolchain & QEMU RISC-V
         uses: ./.github/actions/setup-xv6-toolchain
+        with:
+          runtime-only: 'true'
+          cache-suffix: runtime
 
       - uses: ./.github/actions/fetch-xv6
         with:
           version: ${{ needs.kernel-build.outputs.version }}
           sha256: ${{ needs.kernel-build.outputs.sha256 }}
+
+      - name: Exercise orphan reaping on a single hart
+        run: python3 scripts/test-xv6.py --prebuilt prebuilt --cpus 1 reparent
 
       - name: Execute Core Usertests
         run: python3 scripts/test-xv6.py --prebuilt prebuilt -q usertests
@@ -166,7 +158,7 @@ jobs:
 
   docker-build:
     outputs:
-      image_id: ${{ steps.export.outputs.image_id }}
+      manifest: ${{ steps.load.outputs.manifest }}
     name: Docker Image Build, Smoke Test & Scan
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -183,17 +175,33 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
 
-      - name: Build & Load Docker Image (GHA Cache)
+      - name: Build Docker Image (compressed OCI archive)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: docker/Dockerfile
           push: false
-          load: true
+          # One image manifest. The gated promotion job attests its registry digest.
+          provenance: false
+          outputs: type=oci,dest=${{ runner.temp }}/scanned-image.tar
           tags: xv6-edr-mlfq:ci
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Load the exact OCI image for testing and scanning
+        id: load
+        run: |
+          set -euo pipefail
+          command -v skopeo || (sudo apt-get update && sudo apt-get install -y skopeo)
+          mkdir "$RUNNER_TEMP/layout"
+          tar -xf "$RUNNER_TEMP/scanned-image.tar" -C "$RUNNER_TEMP/layout"
+          source="oci:$RUNNER_TEMP/layout"
+          skopeo inspect --raw "$source" > manifest.json
+          config=$(jq -er '.config.digest' manifest.json)
+          skopeo copy "$source" docker-daemon:xv6-edr-mlfq:ci
+          test "$(docker image inspect --format '{{.Id}}' xv6-edr-mlfq:ci)" = "$config"
+          echo "manifest=sha256:$(sha256sum manifest.json | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - name: Measure loaded image size
         run: |
@@ -255,19 +263,12 @@ jobs:
           format: table
           exit-code: '1'
 
-      - name: Export the scanned image for promotion
-        id: export
+      - name: Upload compressed layers for gated promotion
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-        run: |
-          set -euo pipefail
-          echo "image_id=$(docker image inspect --format '{{.Id}}' xv6-edr-mlfq:ci)" >> "$GITHUB_OUTPUT"
-          docker save xv6-edr-mlfq:ci | gzip -1 > "$RUNNER_TEMP/scanned-image.tar.gz"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.export.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: scanned-image
-          path: ${{ runner.temp }}/scanned-image.tar.gz
+          path: ${{ runner.temp }}/scanned-image.tar
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
@@ -292,8 +293,9 @@ jobs:
       - name: Install Toolchain & QEMU RISC-V
         uses: ./.github/actions/setup-xv6-toolchain
         with:
+          runtime-only: 'true'
           extra-packages: python3-matplotlib
-          cache-suffix: benchmark
+          cache-suffix: benchmark-runtime
 
       - uses: ./.github/actions/fetch-xv6
         with:
@@ -353,10 +355,14 @@ jobs:
 
       - name: Check scanned image identity
         env:
-          EXPECTED_ID: ${{ needs.docker-build.outputs.image_id }}
+          EXPECTED: ${{ needs.docker-build.outputs.manifest }}
         run: |
-          docker load -i "$RUNNER_TEMP/scanned-image.tar.gz"
-          test "$(docker image inspect --format '{{.Id}}' xv6-edr-mlfq:ci)" = "$EXPECTED_ID"
+          set -euo pipefail
+          command -v skopeo || (sudo apt-get update && sudo apt-get install -y skopeo)
+          mkdir "$RUNNER_TEMP/layout"
+          tar -xf "$RUNNER_TEMP/scanned-image.tar" -C "$RUNNER_TEMP/layout"
+          skopeo inspect --raw "oci:$RUNNER_TEMP/layout" > manifest.json
+          test "sha256:$(sha256sum manifest.json | cut -d ' ' -f1)" = "$EXPECTED"
 
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -367,6 +373,8 @@ jobs:
 
       - name: Push tags for one verified image
         id: push
+        env:
+          EXPECTED: ${{ needs.docker-build.outputs.manifest }}
         run: |
           set -euo pipefail
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
@@ -379,14 +387,13 @@ jobs:
               tags+=("${version%.*}" latest)
             fi
           fi
-          digest=""
+          source="oci:$RUNNER_TEMP/layout"
           for tag in "${tags[@]}"; do
-            docker tag xv6-edr-mlfq:ci "$image:$tag"
-            docker push "$image:$tag" | tee push.log
-            pushed=$(awk '/digest: sha256:/ {print $3}' push.log)
-            [[ "$pushed" =~ ^sha256:[0-9a-f]{64}$ ]]
-            [[ -z "$digest" || "$digest" == "$pushed" ]]
-            digest=$pushed
+            skopeo copy --preserve-digests --digestfile pushed.digest "$source" "docker://$image:$tag"
+            digest=$(cat pushed.digest)
+            [[ "$digest" == "$EXPECTED" ]]
+            # Additional tags reuse the same manifest and blobs within GHCR.
+            source="docker://$image@$digest"
           done
           echo "name=$image" >> "$GITHUB_OUTPUT"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
