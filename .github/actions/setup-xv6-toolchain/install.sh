@@ -12,6 +12,15 @@ case "$PROFILE" in
   *) echo "Unknown package profile $PROFILE" >&2; exit 2 ;;
 esac
 
+# Some hosted runners preinstall the PMEM and RDMA libraries while others
+# with the same image version lack them. Cache all four for either variant.
+download_flags=()
+if [[ "$PROFILE" != lint ]]; then
+  packages+=(libpmem1 libndctl6 libdaxctl1 librdmacm1t64)
+  # This flag applies only to fetching archives, never to installation.
+  download_flags+=(--reinstall)
+fi
+
 # Compare the complete file set, including unexpected extra archives. Disable all
 # remote sources during a hit so APT must resolve dependencies from local files.
 checksums() {
@@ -48,7 +57,7 @@ else
         -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
   download() {
     sudo apt-get "${opts[@]}" update --error-on=any &&
-      timeout 180 sudo apt-get "${opts[@]}" install -y --download-only --no-install-recommends "${packages[@]}"
+      timeout 180 sudo apt-get "${opts[@]}" install -y --download-only "${download_flags[@]}" --no-install-recommends "${packages[@]}"
   }
   if ! download; then
     echo "::warning::Retrying with archive.ubuntu.com"

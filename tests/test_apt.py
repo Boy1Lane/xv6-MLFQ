@@ -40,8 +40,13 @@ done
             self.assertIn("update --error-on=any", cold)
             self.assertIn("python3-matplotlib", cold)
             self.assertNotIn("gcc-riscv64", cold)
+            for package in ("libpmem1", "libndctl6", "libdaxctl1", "librdmacm1t64"):
+                self.assertIn(package, cold)
+            self.assertEqual(cold.count("--reinstall"), 1)
+            self.assertIn("--download-only --reinstall", cold)
             warm = install("true")
             self.assertNotIn("update", warm)
+            self.assertNotIn("--reinstall", warm)
             self.assertIn("/xv6-apt/test.deb", warm)
             self.assertIn("empty.list", warm)
             (work / "xv6-apt/test.deb").write_text("corrupt")

@@ -176,7 +176,13 @@ function delivery(){
   if(!series.length){el('ciStats').textContent='No completed runs yet.';return}
   const labels=series.map(r=>r.commit.slice(0,8)+' · '+r.timestamp.slice(0,16).replace('T',' ')+' · '+r.status);
   const latest=series.length-1;
-  const previous=series.findLastIndex((r,i)=>i<latest&&r.status==='success'&&r.commit!==series[latest].commit);
+  const last=series[latest];
+  const scope=r=>JSON.stringify(r.jobs.map(j=>j.name).sort());
+  const eligible=(r,i)=>i<latest&&r.status==='success'&&r.attempt===1&&r.commit!==last.commit;
+  let previous=series.findLastIndex((r,i)=>eligible(r,i)&&scope(r)===scope(last)&&
+    last.apt_policy?.startsWith('daily')&&r.apt_policy==='legacy');
+  if(previous<0)previous=series.findLastIndex((r,i)=>eligible(r,i)&&scope(r)===scope(last));
+  if(previous<0)previous=series.findLastIndex(eligible);
   options('selected',labels,latest);options('base',labels,previous<0?Math.max(0,latest-1):previous);
   el('dates').textContent=series[0].timestamp.slice(0,10)+' → '+series[latest].timestamp.slice(0,10)+' · '+series.length+' runs';
   draw()

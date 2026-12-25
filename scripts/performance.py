@@ -45,6 +45,11 @@ def summarize(run, jobs):
         if times:
             apt_by_job[job["name"]] = sum(times)
     apt = list(apt_by_job.values())
+    policy = "legacy"
+    if any("(daily APT v2)" in s["name"] for s in steps):
+        policy = "daily-v2"
+    elif any("(daily APT)" in s["name"] for s in steps):
+        policy = "daily"
     kind = "release" if run["path"].endswith("release.yml") else "ci"
     if run.get("event") == "workflow_dispatch":
         kind = "manual" if kind == "ci" else "dry-run"
@@ -54,7 +59,7 @@ def summarize(run, jobs):
         "id": run["id"], "attempt": run["run_attempt"], "commit": run["head_sha"],
         "timestamp": start, "status": run["conclusion"],
         "kind": kind,
-        "apt_policy": "daily" if any("(daily APT)" in s["name"] for s in steps) else "legacy",
+        "apt_policy": policy,
         "apt_by_job_s": apt_by_job,
         "apt_s": sum(apt) if apt else None,
         "apt_max_s": max(apt, default=None),

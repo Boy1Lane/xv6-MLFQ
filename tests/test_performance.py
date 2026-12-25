@@ -114,6 +114,8 @@ class PerformanceTests(unittest.TestCase):
         self.assertEqual(row["apt_by_job_s"], {"build": 12, "lint": 8})
         self.assertEqual(performance.distributions([row])[0]["metrics"]["apt:build"]["p95"], 12)
         self.assertEqual((row["apt_policy"], row["kind"]), ("daily", "manual"))
+        jobs[0]["steps"][0]["name"] = "Install Toolchain & QEMU (daily APT v2)"
+        self.assertEqual(performance.summarize(run, jobs)["apt_policy"], "daily-v2")
 
     def test_shards_match_pipeline(self):
         workflow = Path(".github/workflows/ci.yml").read_text()
