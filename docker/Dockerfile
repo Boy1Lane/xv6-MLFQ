@@ -1,7 +1,7 @@
 # ==============================================================================
 # xv6-edr-mlfq Docker Environment
 # ==============================================================================
-FROM ubuntu:24.04
+FROM ubuntu:26.04
 
 LABEL org.opencontainers.image.title="xv6-edr-mlfq" \
       org.opencontainers.image.description="RISC-V toolchain, QEMU, and lint/test environment for xv6-edr-mlfq" \
