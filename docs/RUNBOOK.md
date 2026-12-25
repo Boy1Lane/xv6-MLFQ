@@ -29,6 +29,10 @@ The package includes kernel binaries, symbols, a pristine disk, documentation an
 
 CI verifies each tarball against the original build job's SHA-256. The release job can start only after image scanning, all tests, benchmark, image publication and image attestation succeed. Registry pushes and GitHub Releases are separate operations. If publication fails partway through, inspect the registry and the release page before retrying. A pushed image may exist without a release. Do not move a published Git tag.
 
+## Diagnose reparent failures
+
+Run `python3 scripts/test-xv6.py --prebuilt prebuilt --cpus 1 reparent` and repeat with three harts. Check the QEMU log for a failed fork, a wrong wait PID or a panic. In a diagnostic build, dump the process table on allocation failure. A runnable, demoted init alongside many zombie grandchildren indicates starvation of the orphan reaper. MLFQ returns runnable init to Q0 on adoption or child exit under the process lock. The normal wait path still reaps each zombie. The single-hart check supplements the full quick suite and uses the same packaged kernel.
+
 ## Activate a published release
 
 ```bash

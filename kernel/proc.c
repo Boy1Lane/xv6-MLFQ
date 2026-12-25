@@ -379,19 +379,39 @@ kfork(void)
   return pid;
 }
 
+// wait_lock stabilizes the parent pointer and serializes with kwait.
+// New children start in Q0. A demoted init can otherwise stay runnable
+// behind a stream of forks while adopted zombies fill the process table.
+static void
+wake_waiter(struct proc *parent)
+{
+  acquire(&parent->lock);
+  if(parent->state == SLEEPING && parent->chan == parent)
+    parent->state = RUNNABLE;
+#if SCHED_MODE != 1
+  if(parent == initproc && parent->state == RUNNABLE){
+    parent->priority = 0;
+    parent->ticks_used = 0;
+    parent->run_cycles = 0;
+  }
+#endif
+  release(&parent->lock);
+}
+
 // Pass p's abandoned children to init.
 // Caller must hold wait_lock.
 void
 reparent(struct proc *p)
 {
-  struct proc *pp;
-
-  for(pp = proc; pp < &proc[NPROC]; pp++){
+  int adopted = 0;
+  for(struct proc *pp = proc; pp < &proc[NPROC]; pp++){
     if(pp->parent == p){
       pp->parent = initproc;
-      wakeup(initproc);
+      adopted = 1;
     }
   }
+  if(adopted)
+    wake_waiter(initproc);
 }
 
 // Exit the current process.  Does not return.
@@ -425,7 +445,7 @@ kexit(int status)
   reparent(p);
 
   // Parent might be sleeping in wait().
-  wakeup(p->parent);
+  wake_waiter(p->parent);
   
   acquire(&p->lock);
 

@@ -37,6 +37,7 @@ active_vm = None
 BENCH_CSV = "benchmark_results.csv"
 BENCH_PNG = "benchmark_plot.png"
 # Serial chunks can end between digits. Only accept complete measurement lines.
+USERTEST_FAILURE = r"^(SOME TESTS FAILED|test .*: .*FAILED$|panic:)"
 CPU_RESULT = r"BENCH_DONE total_ticks=(\d+)\n|BENCH_FAIL"
 INTERACTIVE_RESULT = (
     r"INTERACTIVE_DONE response_ticks=(\d+) latency_ticks=(\d+) avg_x10=(\d+)\n"
@@ -242,7 +243,7 @@ class QEMU(object):
         l = lines[last] if last >= 0 else ""
         return last >= 0, l
 
-    def monitor(self, *regexps, progress="", timeout=60):
+    def monitor(self, *regexps, progress="", failure="", timeout=60):
         deadline = time.time() + timeout
         seen_lines = 0
         while True:
@@ -255,6 +256,10 @@ class QEMU(object):
             # Revisit an incomplete line when the next serial chunk arrives.
             seen_lines = len(lines) - int(bool(lines) and not self.output.endswith("\n"))
             for line in new_lines:
+                if failure and re.match(failure, line):
+                    print(f"FAIL: {line}", flush=True)
+                    self.stop()
+                    sys.exit(1)
                 if any(re.match(r, line) for r in regexps):
                     print(line)
                     return
@@ -395,7 +400,8 @@ def test_usertests(test=""):
     q = QEMU(True)
     q.wait_daemon()
     q.cmd("usertests" + opt + "\n")
-    q.monitor("^ALL TESTS PASSED", progress="^test ", timeout=timeout)
+    q.monitor("^ALL TESTS PASSED", progress="^test ",
+              failure=USERTEST_FAILURE, timeout=timeout)
     q.stop()
 
 
