@@ -45,12 +45,16 @@ details{margin-top:15px}summary{cursor:pointer;font-weight:600}footer{padding:10
 <section id="lab" hidden><div class="row"><h2>Local CI experiments</h2><div class="eyebrow">Docker · Linux</div></div><div id="labStats"></div></section>
 <section id="delivery">
 <div class="row"><h2>GitHub Actions</h2><div class="controls">
-<select aria-label="Workflow" id="kind"><option value="ci">Main CI</option><option value="release">Release</option></select>
-<select aria-label="Trend metric" id="metric"><option value="wall_s">Elapsed seconds</option><option value="worker_s">Runner minutes</option><option value="toolchain_s">Toolchain seconds</option><option value="docker_s">Docker build seconds</option><option value="image_bytes">Image MiB</option></select></div></div>
+<select aria-label="Workflow" id="kind"><option value="ci">Main CI</option><option value="manual">Manual CI</option><option value="release">Release</option></select>
+<select aria-label="Trend metric" id="metric"><option value="wall_s">Elapsed seconds</option><option value="worker_s">Runner minutes</option><option value="apt_s">Total APT setup seconds</option><option value="apt_max_s">Slowest APT setup seconds</option><option value="toolchain_s">Toolchain seconds</option><option value="docker_s">Docker build seconds</option><option value="image_bytes">Image MiB</option></select></div></div>
 <div id="ciStats"></div><div id="plot"></div>
 <div class="row note" id="legend"><span id="dates"></span><span><b class="success">● Passed</b> &nbsp; <b class="failure">● Failed</b> &nbsp; ● Other</span></div>
 <p class="note">Select a bar or a run to inspect its jobs. Missing measurements are omitted. Runner time sums job durations, including parallel work.</p>
 <div id="filters" class="controls" style="margin-top:20px"><label>Selected run <select id="selected"></select></label><label>Compare with <select id="base"></select></label></div>
+<h3>Pipeline distribution</h3>
+<div class="table" id="distribution"></div>
+<p class="note" id="sampling"></p>
+<h3>Individual runs</h3>
 <div class="table" id="comparison"></div>
 <details id="jobDetails"><summary>Job durations and outcomes</summary><div class="table" id="jobs"></div></details>
 </section>
@@ -111,11 +115,38 @@ if(data.ci_comparison){
   el('labStats').innerHTML='<div class="table">'+table(['Measurement','Serial / rebuild','Parallel / cached','Change'],rows)+'</div><p class="note">'+n(c.trials.length)+(c.trials.length===1?' paired QEMU trial':' paired QEMU trials')+' on the same host. Same eight tests, three shards. Excludes setup, queue and transfer times.'+(d?' Docker image size '+n(d.cached.bytes/1048576)+' MiB.':'')+'</p>';
 }
 let series=[];
-const metrics={wall_s:'Elapsed (s)',worker_s:'Runner time (min)',toolchain_s:'Median toolchain setup (s)',docker_s:'Docker build (s)',image_bytes:'Image (MiB)',shard_span_s:'Test shard span (s)'};
+const metrics={wall_s:'Elapsed (s)',worker_s:'Runner time (min)',apt_s:'Total APT setup (s)',apt_max_s:'Slowest APT setup (s)',toolchain_s:'Median toolchain setup (s)',docker_s:'Docker build (s)',image_bytes:'Image (MiB)',shard_span_s:'Test shard span (s)'};
 function metric(r,k){return r[k]==null?null:r[k]/({worker_s:60,image_bytes:1048576}[k]||1)}
+function distribution(a,b){
+  const groups=data.distributions||[];
+  const find=r=>groups.find(g=>g.ids.includes(r.id));
+  const current=find(a),base=find(b);
+  const rows=[];
+  const describe=g=>g.apt_policy+' · '+(g.revision||runs.find(r=>r.id===g.ids.at(-1)).commit).slice(0,8);
+  const packages=Object.keys({...current?.metrics,...base?.metrics}).filter(k=>k.startsWith('apt:')).sort();
+  for(const k of ['wall_s','worker_s','apt_s','apt_max_s','toolchain_s',...packages]){
+    const value=(g,field)=>metric({[k]:g?.metrics[k]?.[field]},k);
+    const cells=g=>[n(g?.metrics[k]?.n),n(value(g,'median')),n(value(g,'p95'))];
+    rows.push([metrics[k]||'APT (s) · '+k.slice(4),...cells(current),...cells(base),
+      change(value(current,'median'),value(base,'median')),change(value(current,'p95'),value(base,'p95'))]);
+  }
+  el('distribution').innerHTML=table(['Metric','N','Median','P95','Base N','Base median','Base P95','Median change','P95 change'],rows);
+  const notes=['Successful first attempts with the same job list and APT policy. Manual CI is grouped by commit.'];
+  if(current)notes.push('Selected group · '+describe(current)+'.');
+  if(base)notes.push(current===base?'Both runs share a group.':'Baseline group · '+describe(base)+'.');
+  if(!current||!base)notes.push('No group for an excluded run or missing data.');
+  notes.push('Nearest-rank P95 equals the maximum below 20 samples. APT totals include parallel setup time.');
+  el('sampling').textContent=notes.join(' ');
+  const completed=series.filter(r=>['success','failure'].includes(r.status));
+  const passed=completed.filter(r=>r.status==='success').length;
+  const wall=current?.metrics.wall_s;
+  el('ciStats').innerHTML='<div class="cards">'+card('Workflow success',completed.length?n(passed*100/completed.length)+'%':'-',passed+' of '+completed.length+' runs passed, excluding cancellations')+
+    card('Median elapsed',n(wall?.median)+' s','Selected group · '+(wall?.n||0)+' runs')+card('P95 elapsed',n(wall?.p95)+' s','Selected group · nearest rank')+'</div>';
+}
 function draw(){
   const a=series[+el('selected').value],b=series[+el('base').value];
   if(!a)return;
+  distribution(a,b);
   const key=el('metric').value, values=series.map(r=>metric(r,key));
   const max=Math.max(1,...values);
   el('plot').replaceChildren();
@@ -141,15 +172,12 @@ function draw(){
 }
 function delivery(){
   series=runs.filter(r=>r.kind===el('kind').value);
-  const completed=series.filter(r=>['success','failure'].includes(r.status)),ok=completed.filter(r=>r.status==='success');
-  for(const id of ['filters','plot','legend','jobDetails','comparison'])el(id).hidden=!series.length;
+  for(const id of ['filters','plot','legend','jobDetails','comparison','distribution','sampling','dates'])el(id).hidden=!series.length;
   if(!series.length){el('ciStats').textContent='No completed runs yet.';return}
-  const labels=series.map(r=>r.commit.slice(0,8)+' · '+r.timestamp.slice(0,10)+' · '+r.status);
+  const labels=series.map(r=>r.commit.slice(0,8)+' · '+r.timestamp.slice(0,16).replace('T',' ')+' · '+r.status);
   const latest=series.length-1;
-  options('selected',labels,latest);options('base',labels,Math.max(0,series.findLastIndex((r,i)=>i<latest&&r.status==='success')));
-  const median=k=>{const v=ok.map(r=>metric(r,k)).filter(x=>x!=null).sort((a,b)=>a-b);return v.length?(v[Math.floor(v.length/2)]+v[Math.floor((v.length-1)/2)])/2:null};
-  el('ciStats').innerHTML='<div class="cards">'+card('Workflow success',completed.length?n(ok.length*100/completed.length)+'%':'—',ok.length+' of '+completed.length+' runs passed, excluding cancellations')+
-    card('Median elapsed',n(median('wall_s'))+' s','Successful runs')+card('Median runner time',n(median('worker_s'))+' min','Successful runs · unrounded job times')+'</div>';
+  const previous=series.findLastIndex((r,i)=>i<latest&&r.status==='success'&&r.commit!==series[latest].commit);
+  options('selected',labels,latest);options('base',labels,previous<0?Math.max(0,latest-1):previous);
   el('dates').textContent=series[0].timestamp.slice(0,10)+' → '+series[latest].timestamp.slice(0,10)+' · '+series.length+' runs';
   draw()
 }

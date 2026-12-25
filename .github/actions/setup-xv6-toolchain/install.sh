@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# For the ephemeral ubuntu-24.04 runner. Do not change its global APT sources.
+set -euo pipefail
+cache="${RUNNER_TEMP:?}/xv6-apt"
+mkdir -p "$cache"
+packages=(make qemu-system-misc python3)
+case "$PROFILE" in
+  base) packages+=(build-essential gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf perl) ;;
+  runtime) ;;
+  benchmark) packages+=(python3-matplotlib) ;;
+  lint) packages=(clang-format cppcheck shellcheck python3 python3-yaml) ;;
+  *) echo "Unknown package profile $PROFILE" >&2; exit 2 ;;
+esac
+
+# Compare the complete file set, including unexpected extra archives. Disable all
+# remote sources during a hit so APT must resolve dependencies from local files.
+checksums() {
+  (cd "$cache" && sha256sum ./*.deb)
+}
+
+install_cached() {
+  [[ -s "$cache/SHA256SUMS" ]] || return 1
+  checksums | cmp -s - "$cache/SHA256SUMS" || return 1
+  local empty
+  empty=$(mktemp -d)
+  touch "$empty/empty.list"
+  sudo apt-get -o "Dir::Etc::sourcelist=$empty/empty.list" -o "Dir::Etc::sourceparts=$empty" \
+    install --no-remove --no-install-recommends -y "$cache"/*.deb "${packages[@]}"
+}
+
+if [[ "$CACHE_HIT" == true ]] && install_cached; then
+  mode=offline
+else
+  mode=refresh
+  if [[ "$CACHE_HIT" == true ]]; then
+    echo "::warning::Cached packages unusable. Refreshing from Ubuntu."
+  fi
+  # Use a clean staging directory so a partial cache cannot enter the refresh.
+  stage=$(mktemp -d)
+  mkdir -p "$stage/partial" "$stage/sources"
+  # Keep the default Ubuntu source list on older runner images.
+  if [[ -f /etc/apt/sources.list.d/ubuntu.sources ]]; then
+    cp /etc/apt/sources.list.d/ubuntu.sources "$stage/sources/"
+  fi
+  chmod 755 "$stage"
+  opts=(-o "Dir::Etc::sourceparts=$stage/sources" -o "Dir::Cache::Archives=$stage"
+        -o Acquire::Retries=2 -o Acquire::Languages=none -o Acquire::ForceIPv4=true
+        -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
+  download() {
+    sudo apt-get "${opts[@]}" update --error-on=any &&
+      timeout 180 sudo apt-get "${opts[@]}" install -y --download-only --no-install-recommends "${packages[@]}"
+  }
+  if ! download; then
+    echo "::warning::Retrying with archive.ubuntu.com"
+    if [[ -f "$stage/sources/ubuntu.sources" ]]; then
+      sed -i -E \
+        -e 's|mirror\+file:/etc/apt/apt-mirrors\.txt|http://archive.ubuntu.com/ubuntu|g' \
+        -e 's|https?://[^[:space:]]*\.archive\.ubuntu\.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' \
+        "$stage/sources/ubuntu.sources"
+    fi
+    download
+  fi
+  # Save only archives selected by APT, before its post-install cleanup.
+  if compgen -G "$stage/*.deb" >/dev/null; then
+    cp "$stage"/*.deb "$cache/"
+    checksums > "$cache/SHA256SUMS"
+  fi
+  sudo apt-get "${opts[@]}" install -y --no-download --no-install-recommends "${packages[@]}"
+fi
+
+echo "APT $PROFILE · $mode · ${SECONDS}s" | tee -a "$GITHUB_STEP_SUMMARY"

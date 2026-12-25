@@ -1,83 +1,43 @@
-name: 'Setup RISC-V Toolchain & QEMU'
-description: 'Install RISC-V cross-compiler and QEMU with APT archive caching and Ubuntu mirror fallback'
+name: Setup xv6 CI packages
+description: Install Ubuntu packages from a daily runner-specific cache or signed APT repositories
 
 inputs:
-  runtime-only:
-    description: 'Skip the compiler for verified prebuilt bundles'
-    default: 'false'
-  extra-packages:
-    description: 'Space-separated extra apt packages to install'
-    required: false
-    default: ''
-  cache-suffix:
-    description: 'Cache key suffix distinguishing package sets'
-    required: false
-    default: 'base'
+  profile:
+    description: 'Package set (base, runtime, benchmark, lint)'
+    default: base
 
 runs:
-  using: 'composite'
+  using: composite
   steps:
-    - name: Prepare APT Archive Cache Directory
+    - name: Select exact package cache
+      id: packages
       shell: bash
       env:
-        CACHE_DIR: ${{ runner.temp }}/apt-cache
-      run: mkdir -p "$CACHE_DIR"
-
-    - name: Restore APT Package Cache
-      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-      with:
-        path: ${{ runner.temp }}/apt-cache
-        key: apt-ubuntu24-xv6-v1-${{ inputs.cache-suffix }}
-        restore-keys: |
-          apt-ubuntu24-xv6-v1-base
-          apt-ubuntu24-xv6-v1-
-
-    - name: Install RISC-V Toolchain & QEMU
-      shell: bash
-      env:
-        CACHE_DIR: ${{ runner.temp }}/apt-cache
-        RUNTIME_ONLY: ${{ inputs.runtime-only }}
-        EXTRA_PACKAGES: ${{ inputs.extra-packages }}
+        PROFILE: ${{ inputs.profile }}
+        RECIPE: ${{ hashFiles('.github/actions/setup-xv6-toolchain/**') }}
       run: |
         set -euo pipefail
-        mkdir -p "$CACHE_DIR/partial"
-        sudo rm -f /etc/apt/sources.list.d/*azure* /etc/apt/sources.list.d/*microsoft*
+        # A runner without an image version can share only within this run.
+        image=${ImageVersion:-run-$GITHUB_RUN_ID}
+        echo "key=xv6-apt-v2-$RUNNER_ARCH-$image-$PROFILE-$RECIPE-$(date -u +%F)" >> "$GITHUB_OUTPUT"
 
-        APT_OPTS=(
-          -o Acquire::Retries=5
-          -o Acquire::http::Timeout=20
-          -o Acquire::https::Timeout=20
-          -o Acquire::ForceIPv4=true
-          -o APT::Keep-Downloaded-Packages=true
-          -o "Dir::Cache::Archives=$CACHE_DIR"
-        )
+    - name: Restore daily package set
+      id: restore
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ${{ runner.temp }}/xv6-apt
+        key: ${{ steps.packages.outputs.key }}
 
-        PKGS=(make qemu-system-misc python3)
-        if [[ "$RUNTIME_ONLY" != true ]]; then
-          PKGS+=(build-essential gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf perl)
-        fi
-        if [ -n "${EXTRA_PACKAGES// }" ]; then
-          read -ra EXTRA <<< "$EXTRA_PACKAGES"
-          PKGS+=("${EXTRA[@]}")
-        fi
+    - name: Install and verify packages
+      shell: bash
+      env:
+        PROFILE: ${{ inputs.profile }}
+        CACHE_HIT: ${{ steps.restore.outputs.cache-hit }}
+      run: bash "$GITHUB_ACTION_PATH/install.sh"
 
-        sudo apt-get update "${APT_OPTS[@]}"
-        if ! timeout 180 sudo apt-get install -y --download-only --no-install-recommends "${APT_OPTS[@]}" "${PKGS[@]}"; then
-          echo "::warning::Primary Ubuntu mirror stalled or failed; falling back to archive.ubuntu.com"
-          sudo rm -rf "$CACHE_DIR/partial"/*
-          if [ -f /etc/apt/apt-mirrors.txt ]; then
-            echo "http://archive.ubuntu.com/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
-          fi
-          if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
-            sudo sed -i -E \
-              -e 's|mirror\+file:/etc/apt/apt-mirrors\.txt|http://archive.ubuntu.com/ubuntu|g' \
-              -e 's|http://[^[:space:]]*ec2\.archive\.ubuntu\.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' \
-              /etc/apt/sources.list.d/ubuntu.sources
-          fi
-          sudo apt-get update "${APT_OPTS[@]}"
-          sudo apt-get install -y --download-only --no-install-recommends "${APT_OPTS[@]}" "${PKGS[@]}"
-        fi
-
-        sudo apt-get install -y --no-download --no-install-recommends "${APT_OPTS[@]}" "${PKGS[@]}"
-        sudo rm -rf "$CACHE_DIR/partial" "$CACHE_DIR/lock"
-        sudo chown -R "$(id -u):$(id -g)" "$CACHE_DIR"
+    - name: Save fresh packages before running project tests
+      if: steps.restore.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ${{ runner.temp }}/xv6-apt
+        key: ${{ steps.packages.outputs.key }}

@@ -24,22 +24,40 @@ def summarize(run, jobs):
             and j["conclusion"] != "skipped"]
     start = run["run_started_at"]
     end = max((j["completed_at"] for j in jobs), default=None)
-    steps = [s for job in jobs for s in job["steps"]
-             if s["conclusion"] == "success" and s.get("completed_at") and s.get("started_at")]
 
-    def durations(prefix):
-        return [seconds(s["started_at"], s["completed_at"]) for s in steps
+    def measured(step):
+        return step["conclusion"] == "success" and step.get("completed_at") and step.get("started_at")
+
+    steps = [s for job in jobs for s in job["steps"] if measured(s)]
+
+    def durations(prefix, source):
+        return [seconds(s["started_at"], s["completed_at"]) for s in source
                 if s["name"].startswith(prefix)]
 
     tests = [j for j in jobs if "Security & Scheduler" in j["name"]
              or "Core OS Usertests" in j["name"]]
-    setup = durations("Install Toolchain & QEMU")
-    docker = durations(("Build & Load Docker Image", "Build Docker Image"))
+    setup = durations("Install Toolchain & QEMU", steps)
+    apt_prefixes = ("Install Toolchain & QEMU", "Prepare APT Archive Cache Directory",
+                    "Restore Lint APT Package Cache", "Install Formatters & Static Analyzers")
+    apt_by_job = {}
+    for job in jobs:
+        times = durations(apt_prefixes, (s for s in job["steps"] if measured(s)))
+        if times:
+            apt_by_job[job["name"]] = sum(times)
+    apt = list(apt_by_job.values())
+    kind = "release" if run["path"].endswith("release.yml") else "ci"
+    if run.get("event") == "workflow_dispatch":
+        kind = "manual" if kind == "ci" else "dry-run"
+    docker = durations(("Build & Load Docker Image", "Build Docker Image"), steps)
     suites = [s for s in steps if s["name"] == "Execute Suite Targets"]
     return {
         "id": run["id"], "attempt": run["run_attempt"], "commit": run["head_sha"],
         "timestamp": start, "status": run["conclusion"],
-        "kind": "release" if run["path"].endswith("release.yml") else "ci",
+        "kind": kind,
+        "apt_policy": "daily" if any("(daily APT)" in s["name"] for s in steps) else "legacy",
+        "apt_by_job_s": apt_by_job,
+        "apt_s": sum(apt) if apt else None,
+        "apt_max_s": max(apt, default=None),
         "wall_s": seconds(start, end) if end else None,
         "worker_s": sum(seconds(j["started_at"], j["completed_at"]) for j in jobs),
         "toolchain_s": statistics.median(setup) if setup else None,
@@ -58,9 +76,9 @@ def api(endpoint):
         timeout=45))
 
 
-def recent(workflow, limit):
+def recent(workflow, limit, event="push"):
     branch = "&branch=main" if workflow == "ci" else ""
-    return api(f"workflows/{workflow}.yml/runs?event=push&status=completed"
+    return api(f"workflows/{workflow}.yml/runs?event={event}&status=completed"
                f"&per_page={limit}{branch}")["workflow_runs"]
 
 
@@ -138,7 +156,8 @@ def collect(source=None):
     if source:
         runs = json.loads((source / "runs.json").read_text())
     else:
-        runs = recent("ci", 20) + recent("release", 5)
+        runs = (recent("ci", 20) + recent("release", 5)
+                + recent("ci", 30, event="workflow_dispatch"))
     history = []
     for run in runs:
         if source:
@@ -146,7 +165,8 @@ def collect(source=None):
             reports = {}
         else:
             jobs = api(f"runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100")["jobs"]
-            reports = metrics(run)
+            # Manual timing samples need job timestamps only.
+            reports = metrics(run) if run["event"] == "push" else {}
         row = summarize(run, jobs)
         if "image-metrics" in reports:
             row["image_bytes"] = reports["image-metrics"]["bytes"]
@@ -154,6 +174,38 @@ def collect(source=None):
             row["benchmark"] = compact(reports["benchmark-results"])
         history.append(row)
     return sorted(history, key=lambda r: r["timestamp"])
+
+
+def percentiles(values):
+    """Nearest-rank P95 is an observed value, including for small samples."""
+    ordered = sorted(v for v in values if v is not None)
+    count = len(ordered)
+    return {"n": count, "median": statistics.median(ordered) if count else None,
+            "p95": ordered[(95 * count - 1) // 100] if count else None}
+
+
+def distributions(history):
+    """Keep manual revisions, job sets, events and package strategies separate."""
+    groups = {}
+    for row in history:
+        if (row["status"] != "success" or row["attempt"] != 1
+                or not row["jobs"] or row["wall_s"] is None):
+            continue
+        names = tuple(sorted(job["name"] for job in row["jobs"]))
+        revision = row["commit"] if row["kind"] in ("manual", "dry-run") else None
+        key = row["kind"], row.get("apt_policy", "legacy"), names, revision
+        groups.setdefault(key, []).append(row)
+
+    result = []
+    for (kind, policy, names, revision), rows in groups.items():
+        metrics = {k: percentiles(r.get(k) for r in rows)
+                   for k in ("wall_s", "worker_s", "apt_s", "apt_max_s", "toolchain_s")}
+        apt_jobs = sorted({name for row in rows for name in row.get("apt_by_job_s", {})})
+        for name in apt_jobs:
+            metrics["apt:" + name] = percentiles(r.get("apt_by_job_s", {}).get(name) for r in rows)
+        result.append({"kind": kind, "apt_policy": policy, "revision": revision,
+                       "jobs": list(names), "ids": [r["id"] for r in rows], "metrics": metrics})
+    return result
 
 
 def compact(report):
@@ -217,6 +269,7 @@ def main():
             path = args.lab / (name + ".json")
             if path.exists():
                 data[name] = json.loads(path.read_text())
+    data["distributions"] = distributions(data["history"])
     render(data, args.output)
     print(f"Wrote {args.output / 'index.html'}")
 

@@ -77,6 +77,44 @@ class PerformanceTests(unittest.TestCase):
         self.assertEqual((row["passed"], row["test_jobs"]), (1, 2))
         self.assertIsNone(row["docker_s"])
 
+    def test_nearest_rank_and_missing_samples(self):
+        self.assertEqual(performance.percentiles([None]), {"n": 0, "median": None, "p95": None})
+        self.assertEqual(performance.percentiles([8, 0, None, 3, 4]),
+                         {"n": 4, "median": 3.5, "p95": 8})
+        self.assertEqual(performance.percentiles(range(1, 21))["p95"], 19)
+        self.assertEqual(performance.percentiles(range(1, 22))["p95"], 20)
+
+    def test_distribution_keeps_scope_and_revision_separate(self):
+        sample = dict(id=1, attempt=1, status="success", commit="aa", kind="manual",
+                      jobs=[{"name": "build"}], wall_s=10, apt_s=5, apt_policy="legacy")
+        rows = [sample, dict(sample, id=2, wall_s=16, apt_s=None),
+                dict(sample, id=3, commit="bb"), dict(sample, id=4, kind="ci"),
+                dict(sample, id=5, jobs=[{"name": "deploy"}]),
+                dict(sample, id=6, apt_policy="daily"), dict(sample, id=7, attempt=2),
+                dict(sample, id=8, status="failure"), dict(sample, id=9, status="cancelled")]
+        groups = performance.distributions(rows)
+        self.assertEqual([g["ids"] for g in groups], [[1, 2], [3], [4], [5], [6]])
+        self.assertEqual(groups[0]["metrics"]["wall_s"], {"n": 2, "median": 13, "p95": 16})
+        self.assertEqual(groups[0]["metrics"]["apt_s"]["n"], 1)
+
+    def test_apt_durations_include_lint_and_parallel_setup(self):
+        run = dict(id=1, run_attempt=1, head_sha="abc", path="ci.yml",
+                   run_started_at="2026-01-01T10:00:00Z", conclusion="success",
+                   event="workflow_dispatch")
+
+        def timed(name, duration, **fields):
+            return dict(name=name, conclusion="success", started_at=run["run_started_at"],
+                        completed_at=f"2026-01-01T10:00:{duration:02}Z", **fields)
+
+        jobs = [timed("build", 30, steps=[timed("Install Toolchain & QEMU (daily APT)", 12)]),
+                timed("lint", 25, steps=[timed("Restore Lint APT Package Cache", 2),
+                                         timed("Install Formatters & Static Analyzers", 6)])]
+        row = performance.summarize(run, jobs)
+        self.assertEqual((row["apt_s"], row["apt_max_s"], row["toolchain_s"]), (20, 12, 12))
+        self.assertEqual(row["apt_by_job_s"], {"build": 12, "lint": 8})
+        self.assertEqual(performance.distributions([row])[0]["metrics"]["apt:build"]["p95"], 12)
+        self.assertEqual((row["apt_policy"], row["kind"]), ("daily", "manual"))
+
     def test_shards_match_pipeline(self):
         workflow = Path(".github/workflows/ci.yml").read_text()
         self.assertIn("scripts/compare_ci.py --prebuilt prebuilt --suite", workflow)
