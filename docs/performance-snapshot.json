@@ -1,0 +1,1673 @@
+{
+  "repo": "Boy1Lane/xv6-edr-mlfq",
+  "history": [
+    {
+      "id": 33053127553,
+      "attempt": 1,
+      "commit": "864e129573ca65af2ca48c52b7539cd8adc56a1a",
+      "timestamp": "2026-08-27T08:13:59Z",
+      "status": "success",
+      "kind": "ci",
+      "wall_s": 118.0,
+      "worker_s": 319.0,
+      "toolchain_s": 15.5,
+      "docker_s": null,
+      "test_jobs": 2,
+      "passed": 2,
+      "shard_span_s": null,
+      "jobs": [
+        {
+          "name": "MLFQ vs RR Benchmark (stats + artifacts)",
+          "status": "success",
+          "seconds": 115.0
+        },
+        {
+          "name": "Build Kernel Artifacts",
+          "status": "success",
+          "seconds": 21.0
+        },
+        {
+          "name": "Security & Scheduler Tests",
+          "status": "success",
+          "seconds": 74.0
+        },
+        {
+          "name": "Core OS Usertests (Quick)",
+          "status": "success",
+          "seconds": 109.0
+        }
+      ]
+    },
+    {
+      "id": 33053649138,
+      "attempt": 1,
+      "commit": "1bbcc96958942d80fc35085c835add1b9e8bae8b",
+      "timestamp": "2026-08-27T08:21:08Z",
+      "status": "success",
+      "kind": "ci",
+      "wall_s": 119.0,
+      "worker_s": 340.0,
+      "toolchain_s": 37.0,
+      "docker_s": null,
+      "test_jobs": 2,
+      "passed": 2,
+      "shard_span_s": null,
+      "jobs": [
+        {
+          "name": "MLFQ vs RR Benchmark (stats + artifacts)",
+          "status": "success",
+          "seconds": 80.0
+        },
+        {
+          "name": "Build Kernel Artifacts",
+          "status": "success",
+          "seconds": 59.0
+        },
+        {
+          "name": "Core OS Usertests (Quick)",
+          "status": "success",
+          "seconds": 116.0
+        },
+        {
+          "name": "Security & Scheduler Tests",
+          "status": "success",
+          "seconds": 85.0
+        }
+      ]
+    },
+    {
+      "id": 33054096028,
+      "attempt": 1,
+      "commit": "56c2f886eef5af72ab841aa411ae46160712427c",
+      "timestamp": "2026-08-27T08:27:14Z",
+      "status": "failure",
+      "kind": "ci",
+      "wall_s": 113.0,
+      "worker_s": 234.0,
+      "toolchain_s": 16.0,
+      "docker_s": null,
+      "test_jobs": 2,
+      "passed": 1,
+      "shard_span_s": null,
+      "jobs": [
+        {
+          "name": "MLFQ vs RR Benchmark (stats + artifacts)",
+          "status": "success",
+          "seconds": 89.0
+        },
+        {
+          "name": "Build Kernel Artifacts",
+          "status": "success",
+          "seconds": 25.0
+        },
+        {
+          "name": "Security & Scheduler Tests",
+          "status": "failure",
+          "seconds": 10.0
+        },
+        {
+          "name": "Core OS Usertests (Quick)",
+          "status": "success",
+          "seconds": 110.0
+        }
+      ]
+    },
+    {
+      "id": 33054314391,
+      "attempt": 1,
+      "commit": "b9675fd5a0c8bc3581ec66a653f0906b06533557",
+      "timestamp": "2026-08-27T08:30:13Z",
+      "status": "failure",
+      "kind": "ci",
+      "wall_s": 9.0,
+      "worker_s": 16.0,
+      "toolchain_s": null,
+      "docker_s": null,
+      "test_jobs": 2,
+      "passed": 0,
+      "shard_span_s": null,
+      "jobs": [
+        {
+          "name": "Security & Scheduler Tests",
+          "status": "failure",
+          "seconds": 3.0
+        },
+        {
+          "name": "MLFQ vs RR Benchmark (stats + artifacts)",
+          "status": "failure",
+          "seconds": 6.0
+        },
+        {
+          "name": "Core OS Usertests (Quick)",
+          "status": "failure",
+          "seconds": 3.0
+        },
+        {
+          "name": "Build Kernel Artifacts",
+          "status": "failure",
+          "seconds": 4.0
+        }
+      ]
+    },
+    {
+      "id": 33054493540,
+      "attempt": 1,
+      "commit": "a76299c8bb1c6b96f0a19bb19846bc708b5e9506",
+      "timestamp": "2026-08-27T08:32:35Z",
+      "status": "failure",
+      "kind": "ci",
+      "wall_s": 135.0,
+      "worker_s": 381.0,
+      "toolchain_s": 28.0,
+      "docker_s": null,
+      "test_jobs": 2,
+      "passed": 0,
+      "shard_span_s": null,
+      "jobs": [
+        {
+          "name": "Build Kernel Artifacts",
+          "status": "success",
+          "seconds": 33.0
+        },
+        {
+          "name": "Core OS Usertests (Quick)",
+          "status": "failure",
+          "seconds": 92.0
+        },
+        {
+          "name": "MLFQ vs RR Benchmark (stats + artifacts)",
+          "status": "failure",
+          "seconds": 130.0
+        },
+        {
+          "name": "Security & Scheduler Tests",
+          "status": "failure",
+          "seconds": 126.0
+        }
+      ]
+    },
+    {
+      "id": 33054821173,
+      "attempt": 1,
+      "commit": "8138188eb76009f0ce30344184cbbd547aa1ca5e",
+      "timestamp": "2026-08-27T08:37:02Z",
+      "status": "failure",
+      "kind": "ci",
+      "wall_s": 126.0,
+      "worker_s": 353.0,
+      "toolchain_s": 31.0,
+      "docker_s": null,
+      "test_jobs": 2,
+      "passed": 0,
+      "shard_span_s": null,
+      "jobs": [
+        {
+          "name": "MLFQ vs RR Benchmark (stats + artifacts)",
+          "status": "failure",
+          "seconds": 123.0
+        },
+        {
+          "name": "Security & Scheduler Tests",
+          "status": "failure",
+          "seconds": 100.0
+        },
+        {
+          "name": "Build Kernel Artifacts",
+          "status": "success",
+          "seconds": 30.0
+        },
+        {
+          "name": "Core OS Usertests (Quick)",
+          "status": "failure",
+          "seconds": 100.0
+        }
+      ]
+    },
+    {
+      "id": 33080464296,
+      "attempt": 1,
+      "commit": "2f29723b61103a8f78ae9ff3fe1eaf863024d0b2",
+      "timestamp": "2026-08-27T14:07:05Z",
+      "status": "success",
+      "kind": "ci",
+      "wall_s": 221.0,
+      "worker_s": 513.0,
+      "toolchain_s": 59.0,
+      "docker_s": null,
+      "test_jobs": 2,
+      "passed": 2,
+      "shard_span_s": null,
+      "jobs": [
+        {
+          "name": "Security & Scheduler Tests",
+          "status": "success",
+          "seconds": 76.0
+        },
+        {
+          "name": "Build Kernel Artifacts",
+          "status": "success",
+          "seconds": 24.0
+        },
+        {
+          "name": "Core OS Usertests (Quick)",
+          "status": "success",
+          "seconds": 197.0
+        },
+        {
+          "name": "MLFQ vs RR Benchmark (stats + artifacts)",
+          "status": "success",
+          "seconds": 216.0
+        }
+      ]
+    },
+    {
+      "id": 33081804728,
+      "attempt": 1,
+      "commit": "7fdfa1199d1b2a509fc892d26a111f80960ff300",
+      "timestamp": "2026-08-27T14:21:41Z",
+      "status": "success",
+      "kind": "ci",
+      "wall_s": 106.0,
+      "worker_s": 308.0,
+      "toolchain_s": 25.0,
+      "docker_s": null,
+      "test_jobs": 2,
+      "passed": 2,
+      "shard_span_s": null,
+      "jobs": [
+        {
+          "name": "MLFQ vs RR Benchmark (stats + artifacts)",
+          "status": "success",
+          "seconds": 94.0
+        },
+        {
+          "name": "Security & Scheduler Tests",
+          "status": "success",
+          "seconds": 84.0
+        },
+        {
+          "name": "Build Kernel Artifacts",
+          "status": "success",
+          "seconds": 27.0
+        },
+        {
+          "name": "Core OS Usertests (Quick)",
+          "status": "success",
+          "seconds": 103.0
+        }
+      ]
+    },
+    {
+      "id": 33084094630,
+      "attempt": 1,
+      "commit": "5a14b98c6ce0c59c764f804920005c077564284e",
+      "timestamp": "2026-08-27T14:46:23Z",
+      "status": "success",
+      "kind": "ci",
+      "wall_s": 120.0,
+      "worker_s": 325.0,
+      "toolchain_s": 27.5,
+      "docker_s": null,
+      "test_jobs": 2,
+      "passed": 2,
+      "shard_span_s": null,
+      "jobs": [
+        {
+          "name": "Core OS Usertests (Quick)",
+          "status": "success",
+          "seconds": 117.0
+        },
+        {
+          "name": "Security & Scheduler Tests",
+          "status": "success",
+          "seconds": 102.0
+        },
+        {
+          "name": "MLFQ vs RR Benchmark (stats + artifacts)",
+          "status": "success",
+          "seconds": 83.0
+        },
+        {
+          "name": "Build Kernel Artifacts",
+          "status": "success",
+          "seconds": 23.0
+        }
+      ]
+    },
+    {
+      "id": 33090761829,
+      "attempt": 1,
+      "commit": "0d7bbad004346f9ba90957fef0a8eac1fc809550",
+      "timestamp": "2026-08-27T15:58:31Z",
+      "status": "success",
+      "kind": "ci",
+      "wall_s": 98.0,
+      "worker_s": 285.0,
+      "toolchain_s": 20.5,
+      "docker_s": null,
+      "test_jobs": 2,
+      "passed": 2,
+      "shard_span_s": null,
+      "jobs": [
+        {
+          "name": "Security & Scheduler Tests",
+          "status": "success",
+          "seconds": 77.0
+        },
+        {
+          "name": "MLFQ vs RR Benchmark (stats + artifacts)",
+          "status": "success",
+          "seconds": 87.0
+        },
+        {
+          "name": "Build Kernel Artifacts",
+          "status": "success",
+          "seconds": 27.0
+        },
+        {
+          "name": "Core OS Usertests (Quick)",
+          "status": "success",
+          "seconds": 94.0
+        }
+      ]
+    },
+    {
+      "id": 48090742900,
+      "attempt": 1,
+      "commit": "5231e21322b8def846b91060f9c14732f88ebd23",
+      "timestamp": "2026-12-08T15:12:46Z",
+      "status": "cancelled",
+      "kind": "ci",
+      "wall_s": 1016.0,
+      "worker_s": 3002.0,
+      "toolchain_s": 881.0,
+      "docker_s": 47.0,
+      "test_jobs": 2,
+      "passed": 1,
+      "shard_span_s": null,
+      "jobs": [
+        {
+          "name": "Core OS Usertests (Quick)",
+          "status": "cancelled",
+          "seconds": 916.0
+        },
+        {
+          "name": "Build Kernel, Userland & Host Unit Tests",
+          "status": "success",
+          "seconds": 899.0
+        },
+        {
+          "name": "Docker Image Build Check",
+          "status": "success",
+          "seconds": 52.0
+        },
+        {
+          "name": "MLFQ vs RR Benchmark (stats + artifacts)",
+          "status": "success",
+          "seconds": 122.0
+        },
+        {
+          "name": "Security & Scheduler Verification Suite",
+          "status": "success",
+          "seconds": 1013.0
+        }
+      ]
+    },
+    {
+      "id": 48452119413,
+      "attempt": 1,
+      "commit": "2a8cdebe0033f1553ef87131c6ae7b52fbcca33d",
+      "timestamp": "2026-12-10T01:53:49Z",
+      "status": "success",
+      "kind": "ci",
+      "wall_s": 193.0,
+      "worker_s": 451.0,
+      "toolchain_s": 34.0,
+      "docker_s": 58.0,
+      "test_jobs": 2,
+      "passed": 2,
+      "shard_span_s": null,
+      "jobs": [
+        {
+          "name": "Build Kernel, Userland & Host Unit Tests",
+          "status": "success",
+          "seconds": 55.0
+        },
+        {
+          "name": "Docker Image Build Check",
+          "status": "success",
+          "seconds": 69.0
+        },
+        {
+          "name": "Security & Scheduler Verification Suite",
+          "status": "success",
+          "seconds": 96.0
+        },
+        {
+          "name": "Core OS Usertests (Quick)",
+          "status": "success",
+          "seconds": 98.0
+        },
+        {
+          "name": "MLFQ vs RR Benchmark (stats + artifacts)",
+          "status": "success",
+          "seconds": 133.0
+        }
+      ]
+    }
+  ],
+  "profiles": [
+    {
+      "schema": 1,
+      "timestamp": "2026-12-25T03:35:20.405117+00:00",
+      "commit": "2a8cdebe0033f1553ef87131c6ae7b52fbcca33d",
+      "gcc": "riscv64-unknown-elf-gcc (13.2.0-11ubuntu1+12) 13.2.0",
+      "qemu": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)",
+      "cpus": 1,
+      "host_cpus": 12,
+      "arch": "x86_64",
+      "runner": "local",
+      "runs": 2,
+      "memory_mib": 128,
+      "rr_quantum": 4,
+      "modes": {
+        "MLFQ": {
+          "stats": {
+            "cpu": {
+              "min": 16,
+              "median": 16.0,
+              "max": 16,
+              "stdev": 0.0
+            },
+            "interactive": {
+              "min": 2.0,
+              "median": 2.4,
+              "max": 2.8,
+              "stdev": 0.5656854249492379
+            },
+            "latency": {
+              "min": 0,
+              "median": 6.0,
+              "max": 12,
+              "stdev": 8.48528137423857
+            }
+          },
+          "cpu": [
+            16,
+            16
+          ],
+          "interactive": [
+            2.8,
+            2.0
+          ],
+          "latency": [
+            12,
+            0
+          ],
+          "wakeups": [
+            [
+              4,
+              4,
+              4,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "p95_wake": 4
+        },
+        "RR": {
+          "stats": {
+            "cpu": {
+              "min": 16,
+              "median": 17.0,
+              "max": 18,
+              "stdev": 1.4142135623730951
+            },
+            "interactive": {
+              "min": 24.0,
+              "median": 24.0,
+              "max": 24.0,
+              "stdev": 0.0
+            },
+            "latency": {
+              "min": 330,
+              "median": 330.0,
+              "max": 330,
+              "stdev": 0.0
+            }
+          },
+          "cpu": [
+            18,
+            16
+          ],
+          "interactive": [
+            24.0,
+            24.0
+          ],
+          "latency": [
+            330,
+            330
+          ],
+          "wakeups": [
+            [
+              22,
+              22,
+              22,
+              22,
+              22,
+              22,
+              22,
+              22,
+              22,
+              22,
+              22,
+              22,
+              22,
+              22,
+              22
+            ],
+            [
+              22,
+              22,
+              22,
+              22,
+              22,
+              22,
+              22,
+              22,
+              22,
+              22,
+              22,
+              22,
+              22,
+              22,
+              22
+            ]
+          ],
+          "p95_wake": 22
+        },
+        "RR1": {
+          "stats": {
+            "cpu": {
+              "min": 21,
+              "median": 21.0,
+              "max": 21,
+              "stdev": 0.0
+            },
+            "interactive": {
+              "min": 6.0,
+              "median": 6.0,
+              "max": 6.0,
+              "stdev": 0.0
+            },
+            "latency": {
+              "min": 60,
+              "median": 60.0,
+              "max": 60,
+              "stdev": 0.0
+            }
+          },
+          "cpu": [
+            21,
+            21
+          ],
+          "interactive": [
+            6.0,
+            6.0
+          ],
+          "latency": [
+            60,
+            60
+          ],
+          "wakeups": [
+            [
+              4,
+              4,
+              4,
+              4,
+              4,
+              4,
+              4,
+              4,
+              4,
+              4,
+              4,
+              4,
+              4,
+              4,
+              4
+            ],
+            [
+              4,
+              4,
+              4,
+              4,
+              4,
+              4,
+              4,
+              4,
+              4,
+              4,
+              4,
+              4,
+              4,
+              4,
+              4
+            ]
+          ],
+          "p95_wake": 4
+        }
+      },
+      "workload": "ea07d14fbbc45f13901ebe1990a4062b7353dbc092035e4d584b8cc0d0187704",
+      "source": "local working tree based on commit"
+    },
+    {
+      "schema": 1,
+      "timestamp": "2026-12-25T03:34:02.056919+00:00",
+      "commit": "2a8cdebe0033f1553ef87131c6ae7b52fbcca33d",
+      "gcc": "riscv64-unknown-elf-gcc (13.2.0-11ubuntu1+12) 13.2.0",
+      "qemu": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)",
+      "cpus": 2,
+      "host_cpus": 12,
+      "arch": "x86_64",
+      "runner": "local",
+      "runs": 2,
+      "memory_mib": 128,
+      "rr_quantum": 4,
+      "modes": {
+        "MLFQ": {
+          "stats": {
+            "cpu": {
+              "min": 10,
+              "median": 10.0,
+              "max": 10,
+              "stdev": 0.0
+            },
+            "interactive": {
+              "min": 2.0,
+              "median": 2.05,
+              "max": 2.1,
+              "stdev": 0.07071067811865482
+            },
+            "latency": {
+              "min": 0,
+              "median": 1.0,
+              "max": 2,
+              "stdev": 1.4142135623730951
+            }
+          },
+          "cpu": [
+            10,
+            10
+          ],
+          "interactive": [
+            2.1,
+            2.0
+          ],
+          "latency": [
+            2,
+            0
+          ],
+          "wakeups": [
+            [
+              2,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "p95_wake": 0
+        },
+        "RR": {
+          "stats": {
+            "cpu": {
+              "min": 10,
+              "median": 10.0,
+              "max": 10,
+              "stdev": 0.0
+            },
+            "interactive": {
+              "min": 12.0,
+              "median": 12.0,
+              "max": 12.0,
+              "stdev": 0.0
+            },
+            "latency": {
+              "min": 150,
+              "median": 150.0,
+              "max": 150,
+              "stdev": 0.0
+            }
+          },
+          "cpu": [
+            10,
+            10
+          ],
+          "interactive": [
+            12.0,
+            12.0
+          ],
+          "latency": [
+            150,
+            150
+          ],
+          "wakeups": [
+            [
+              10,
+              10,
+              10,
+              10,
+              10,
+              10,
+              10,
+              10,
+              10,
+              10,
+              10,
+              10,
+              10,
+              10,
+              10
+            ],
+            [
+              9,
+              11,
+              10,
+              10,
+              10,
+              10,
+              10,
+              10,
+              10,
+              10,
+              10,
+              10,
+              10,
+              10,
+              10
+            ]
+          ],
+          "p95_wake": 10
+        },
+        "RR1": {
+          "stats": {
+            "cpu": {
+              "min": 10,
+              "median": 10.0,
+              "max": 10,
+              "stdev": 0.0
+            },
+            "interactive": {
+              "min": 5.2,
+              "median": 5.45,
+              "max": 5.7,
+              "stdev": 0.3535533905932738
+            },
+            "latency": {
+              "min": 49,
+              "median": 52.5,
+              "max": 56,
+              "stdev": 4.949747468305833
+            }
+          },
+          "cpu": [
+            10,
+            10
+          ],
+          "interactive": [
+            5.2,
+            5.7
+          ],
+          "latency": [
+            49,
+            56
+          ],
+          "wakeups": [
+            [
+              4,
+              4,
+              4,
+              4,
+              3,
+              4,
+              1,
+              3,
+              1,
+              3,
+              3,
+              4,
+              3,
+              4,
+              4
+            ],
+            [
+              3,
+              4,
+              4,
+              3,
+              4,
+              4,
+              4,
+              4,
+              4,
+              4,
+              4,
+              3,
+              3,
+              4,
+              4
+            ]
+          ],
+          "p95_wake": 4
+        }
+      },
+      "workload": "ea07d14fbbc45f13901ebe1990a4062b7353dbc092035e4d584b8cc0d0187704",
+      "source": "local working tree based on commit"
+    },
+    {
+      "schema": 1,
+      "timestamp": "2026-12-25T03:31:29.151909+00:00",
+      "commit": "2a8cdebe0033f1553ef87131c6ae7b52fbcca33d",
+      "gcc": "riscv64-unknown-elf-gcc (13.2.0-11ubuntu1+12) 13.2.0",
+      "qemu": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)",
+      "cpus": 3,
+      "host_cpus": 12,
+      "arch": "x86_64",
+      "runner": "local",
+      "runs": 5,
+      "memory_mib": 128,
+      "rr_quantum": 4,
+      "modes": {
+        "MLFQ": {
+          "stats": {
+            "cpu": {
+              "min": 8,
+              "median": 9,
+              "max": 9,
+              "stdev": 0.4472135954999579
+            },
+            "interactive": {
+              "min": 2.0,
+              "median": 2.0,
+              "max": 2.0,
+              "stdev": 0.0
+            },
+            "latency": {
+              "min": 0,
+              "median": 0,
+              "max": 0,
+              "stdev": 0.0
+            }
+          },
+          "cpu": [
+            9,
+            8,
+            9,
+            9,
+            9
+          ],
+          "interactive": [
+            2.0,
+            2.0,
+            2.0,
+            2.0,
+            2.0
+          ],
+          "latency": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "wakeups": [
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "p95_wake": 0
+        },
+        "RR": {
+          "stats": {
+            "cpu": {
+              "min": 8,
+              "median": 8,
+              "max": 9,
+              "stdev": 0.4472135954999579
+            },
+            "interactive": {
+              "min": 4.7,
+              "median": 6.3,
+              "max": 6.6,
+              "stdev": 0.7635443667528429
+            },
+            "latency": {
+              "min": 41,
+              "median": 65,
+              "max": 69,
+              "stdev": 11.278297743897348
+            }
+          },
+          "cpu": [
+            8,
+            8,
+            9,
+            8,
+            8
+          ],
+          "interactive": [
+            4.7,
+            6.3,
+            6.6,
+            6.4,
+            6.2
+          ],
+          "latency": [
+            41,
+            65,
+            69,
+            66,
+            63
+          ],
+          "wakeups": [
+            [
+              6,
+              5,
+              0,
+              5,
+              5,
+              0,
+              4,
+              0,
+              4,
+              0,
+              4,
+              0,
+              4,
+              0,
+              4
+            ],
+            [
+              1,
+              6,
+              6,
+              2,
+              6,
+              2,
+              6,
+              6,
+              2,
+              6,
+              2,
+              6,
+              6,
+              2,
+              6
+            ],
+            [
+              1,
+              6,
+              2,
+              6,
+              6,
+              6,
+              2,
+              6,
+              6,
+              2,
+              6,
+              6,
+              2,
+              6,
+              6
+            ],
+            [
+              2,
+              6,
+              7,
+              1,
+              6,
+              3,
+              5,
+              7,
+              1,
+              6,
+              3,
+              5,
+              7,
+              1,
+              6
+            ],
+            [
+              5,
+              0,
+              5,
+              6,
+              3,
+              5,
+              6,
+              6,
+              7,
+              1,
+              3,
+              2,
+              5,
+              3,
+              6
+            ]
+          ],
+          "p95_wake": 7
+        },
+        "RR1": {
+          "stats": {
+            "cpu": {
+              "min": 7,
+              "median": 8,
+              "max": 8,
+              "stdev": 0.4472135954999579
+            },
+            "interactive": {
+              "min": 2.0,
+              "median": 2.7,
+              "max": 2.9,
+              "stdev": 0.36469165057620934
+            },
+            "latency": {
+              "min": 0,
+              "median": 11,
+              "max": 14,
+              "stdev": 5.70087712549569
+            }
+          },
+          "cpu": [
+            8,
+            8,
+            7,
+            8,
+            8
+          ],
+          "interactive": [
+            2.9,
+            2.4,
+            2.0,
+            2.8,
+            2.7
+          ],
+          "latency": [
+            14,
+            7,
+            0,
+            13,
+            11
+          ],
+          "wakeups": [
+            [
+              1,
+              0,
+              2,
+              0,
+              2,
+              0,
+              2,
+              1,
+              0,
+              0,
+              1,
+              0,
+              2,
+              2,
+              1
+            ],
+            [
+              1,
+              0,
+              0,
+              2,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1,
+              1,
+              1,
+              0,
+              1
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              1,
+              0,
+              0,
+              0,
+              1,
+              0,
+              2,
+              1,
+              1,
+              1,
+              1,
+              2,
+              1,
+              1
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              1,
+              1,
+              0,
+              1,
+              0,
+              2,
+              1,
+              1,
+              1,
+              1,
+              1
+            ]
+          ],
+          "p95_wake": 2
+        }
+      },
+      "workload": "ea07d14fbbc45f13901ebe1990a4062b7353dbc092035e4d584b8cc0d0187704",
+      "source": "local working tree based on commit"
+    },
+    {
+      "schema": 1,
+      "timestamp": "2026-12-25T03:33:23.322955+00:00",
+      "commit": "2a8cdebe0033f1553ef87131c6ae7b52fbcca33d",
+      "gcc": "riscv64-unknown-elf-gcc (13.2.0-11ubuntu1+12) 13.2.0",
+      "qemu": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)",
+      "cpus": 4,
+      "host_cpus": 12,
+      "arch": "x86_64",
+      "runner": "local",
+      "runs": 2,
+      "memory_mib": 128,
+      "rr_quantum": 4,
+      "modes": {
+        "MLFQ": {
+          "stats": {
+            "cpu": {
+              "min": 6,
+              "median": 6.5,
+              "max": 7,
+              "stdev": 0.7071067811865476
+            },
+            "interactive": {
+              "min": 2.0,
+              "median": 2.0,
+              "max": 2.0,
+              "stdev": 0.0
+            },
+            "latency": {
+              "min": 0,
+              "median": 0.0,
+              "max": 0,
+              "stdev": 0.0
+            }
+          },
+          "cpu": [
+            6,
+            7
+          ],
+          "interactive": [
+            2.0,
+            2.0
+          ],
+          "latency": [
+            0,
+            0
+          ],
+          "wakeups": [
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "p95_wake": 0
+        },
+        "RR": {
+          "stats": {
+            "cpu": {
+              "min": 7,
+              "median": 7.0,
+              "max": 7,
+              "stdev": 0.0
+            },
+            "interactive": {
+              "min": 4.1,
+              "median": 4.15,
+              "max": 4.2,
+              "stdev": 0.07071067811865513
+            },
+            "latency": {
+              "min": 32,
+              "median": 32.5,
+              "max": 33,
+              "stdev": 0.7071067811865476
+            }
+          },
+          "cpu": [
+            7,
+            7
+          ],
+          "interactive": [
+            4.1,
+            4.2
+          ],
+          "latency": [
+            32,
+            33
+          ],
+          "wakeups": [
+            [
+              1,
+              2,
+              1,
+              2,
+              0,
+              1,
+              1,
+              4,
+              1,
+              1,
+              3,
+              5,
+              4,
+              2,
+              4
+            ],
+            [
+              1,
+              5,
+              3,
+              2,
+              3,
+              0,
+              3,
+              1,
+              4,
+              1,
+              3,
+              0,
+              3,
+              1,
+              3
+            ]
+          ],
+          "p95_wake": 5
+        },
+        "RR1": {
+          "stats": {
+            "cpu": {
+              "min": 6,
+              "median": 6.0,
+              "max": 6,
+              "stdev": 0.0
+            },
+            "interactive": {
+              "min": 2.1,
+              "median": 2.1500000000000004,
+              "max": 2.2,
+              "stdev": 0.07071067811865482
+            },
+            "latency": {
+              "min": 2,
+              "median": 3.0,
+              "max": 4,
+              "stdev": 1.4142135623730951
+            }
+          },
+          "cpu": [
+            6,
+            6
+          ],
+          "interactive": [
+            2.1,
+            2.2
+          ],
+          "latency": [
+            2,
+            4
+          ],
+          "wakeups": [
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              2,
+              0,
+              0,
+              1,
+              0
+            ]
+          ],
+          "p95_wake": 1
+        }
+      },
+      "workload": "ea07d14fbbc45f13901ebe1990a4062b7353dbc092035e4d584b8cc0d0187704",
+      "source": "local working tree based on commit"
+    }
+  ],
+  "ci_comparison": {
+    "build": {
+      "version": "v0.0.0-local",
+      "commit": "2a8cdebe0033f1553ef87131c6ae7b52fbcca33d",
+      "source_date_epoch": "1796867625",
+      "signing_mode": "dev-default",
+      "gcc": "riscv64-unknown-elf-gcc (13.2.0-11ubuntu1+12) 13.2.0",
+      "qemu": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)"
+    },
+    "host_cpus": 12,
+    "cpus": 3,
+    "shards": {
+      "edr-detection": [
+        "edr",
+        "edr_evasion",
+        "global_pressure"
+      ],
+      "edr-security-ops": [
+        "security",
+        "unquarantine",
+        "persistent_log"
+      ],
+      "mlfq-and-workloads": [
+        "mlfq",
+        "false_positive"
+      ]
+    },
+    "trials": [
+      {
+        "serial": {
+          "wall_s": 64.809,
+          "shards_s": {
+            "edr-detection": 15.476,
+            "edr-security-ops": 22.857,
+            "mlfq-and-workloads": 26.472
+          },
+          "worker_s": 64.805
+        },
+        "parallel": {
+          "wall_s": 26.441,
+          "shards_s": {
+            "edr-detection": 15.504,
+            "edr-security-ops": 19.236,
+            "mlfq-and-workloads": 26.438
+          },
+          "worker_s": 61.178
+        }
+      },
+      {
+        "parallel": {
+          "wall_s": 26.108,
+          "shards_s": {
+            "edr-detection": 14.338,
+            "edr-security-ops": 18.0,
+            "mlfq-and-workloads": 26.103
+          },
+          "worker_s": 58.441
+        },
+        "serial": {
+          "wall_s": 54.611,
+          "shards_s": {
+            "edr-detection": 12.654,
+            "edr-security-ops": 16.755,
+            "mlfq-and-workloads": 25.202
+          },
+          "worker_s": 54.611
+        }
+      },
+      {
+        "serial": {
+          "wall_s": 57.822,
+          "shards_s": {
+            "edr-detection": 15.52,
+            "edr-security-ops": 17.39,
+            "mlfq-and-workloads": 24.911
+          },
+          "worker_s": 57.821
+        },
+        "parallel": {
+          "wall_s": 26.168,
+          "shards_s": {
+            "edr-detection": 14.877,
+            "edr-security-ops": 18.865,
+            "mlfq-and-workloads": 26.165
+          },
+          "worker_s": 59.907
+        }
+      }
+    ],
+    "serial": {
+      "wall_s": 57.822,
+      "worker_s": 57.821
+    },
+    "parallel": {
+      "wall_s": 26.168,
+      "worker_s": 59.907
+    }
+  },
+  "docker_comparison": {
+    "rebuild": {
+      "wall_s": 235.479,
+      "bytes": 2204810622
+    },
+    "cached": {
+      "wall_s": 3.245,
+      "bytes": 2204810622
+    }
+  }
+}

@@ -213,22 +213,29 @@ ifndef CPUS
 CPUS := 3
 endif
 
-QEMUOPTS = -machine virt -bios none -kernel $K/kernel -m 128M -smp $(CPUS) -nographic
+QEMU_KERNEL ?= $K/kernel
+QEMU_DISK ?= fs.img
+QEMUOPTS = -machine virt -bios none -kernel "$(QEMU_KERNEL)" -m 128M -smp $(CPUS) -nographic
 QEMUOPTS += -global virtio-mmio.force-legacy=false
-QEMUOPTS += -drive file=fs.img,if=none,format=raw,id=x0
+QEMUOPTS += -drive file="$(QEMU_DISK)",if=none,format=raw,id=x0
 QEMUOPTS += -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0
 
 # Scheduler mode: 0 = MLFQ (default), 1 = Round-Robin baseline.
 SCHED_MODE ?= 0
+SCHED_KEY := $(SCHED_MODE)
 ifeq ($(SCHED_MODE),1)
 CFLAGS += -DSCHED_MODE=1
+ifeq ($(BENCH_RR_ONE),1)
+CFLAGS += -DBENCH_RR_ONE
+SCHED_KEY := rr-one
+endif
 endif
 
 .PHONY: sched-force
 sched-force:
-	@if [ "$$(cat .sched-mode 2>/dev/null)" != "$(SCHED_MODE)" ]; then \
-		echo "== Scheduler mode -> $(SCHED_MODE): rebuilding kernel objects =="; \
-		printf "%s" "$(SCHED_MODE)" > .sched-mode; \
+	@if [ "$$(cat .sched-mode 2>/dev/null)" != "$(SCHED_KEY)" ]; then \
+		echo "== Scheduler mode -> $(SCHED_KEY): rebuilding kernel objects =="; \
+		printf "%s" "$(SCHED_KEY)" > .sched-mode; \
 	fi
 
 .sched-mode: sched-force
@@ -237,6 +244,12 @@ sched-force:
 $(OBJS): .sched-mode
 
 qemu: check-qemu-version $K/kernel fs.img
+	$(QEMU) $(QEMUOPTS)
+
+# No build prerequisites here. Tests boot the unpacked release, never a local rebuild.
+.PHONY: qemu-prebuilt
+qemu-prebuilt: check-qemu-version
+	@test -f "$(QEMU_KERNEL)" && test -f "$(QEMU_DISK)"
 	$(QEMU) $(QEMUOPTS)
 
 qemu-rr:
@@ -270,8 +283,8 @@ check-qemu-version:
 # ==============================================================================
 
 .PHONY: help test test-unit test-usertests test-edr test-evasion test-security \
-        test-mlfq test-benchmark test-false-positive test-unquarantine \
-        test-global-pressure test-persistent-log fmt fmt-check docker-build docker-test
+        test-mlfq test-benchmark benchmark-profile ci-compare test-false-positive test-unquarantine \
+        test-global-pressure test-persistent-log fmt fmt-check lint-c docker-build docker-test
 
 help:
 	@echo "xv6-edr-mlfq Build & Verification Targets"
@@ -290,8 +303,11 @@ help:
 	@echo "  make test-global-pressure Run global PID-pressure limiter tests"
 	@echo "  make test-persistent-log  Run persistent /edr.log + reboot survival tests"
 	@echo "  make test-benchmark       Run MLFQ vs Round-Robin benchmark (5 runs/cell)"
+	@echo "  make benchmark-profile    Extended MLFQ/RR/RR1 profile, set CPUS and RUNS"
+	@echo "  make ci-compare           Compare serial and parallel tests on PREBUILT"
 	@echo "  make fmt                  Format project-owned C/H sources"
 	@echo "  make fmt-check            Verify formatting of project-owned sources"
+	@echo "  make lint-c               Run cppcheck static analysis on project-owned C/H sources"
 	@echo "  make docker-build         Build Docker environment locally"
 	@echo "  make docker-test          Run unit + QEMU test suite inside Docker"
 	@echo "  make clean                Remove build artifacts"
@@ -320,6 +336,14 @@ test-mlfq:
 
 test-benchmark:
 	python3 scripts/test-xv6.py benchmark
+
+RUNS ?= 20
+PREBUILT ?= prebuilt
+benchmark-profile:
+	bash scripts/profile.sh $(CPUS) $(RUNS)
+
+ci-compare:
+	python3 scripts/compare_ci.py --prebuilt "$(PREBUILT)"
 
 test-false-positive:
 	python3 scripts/test-xv6.py false_positive
@@ -362,6 +386,10 @@ fmt:
 
 fmt-check:
 	clang-format --dry-run --Werror $(FMT_FILES)
+
+lint-c:
+	cppcheck --platform=unix64 -U_WIN32 --enable=warning,performance,portability \
+		--error-exitcode=1 --inline-suppr --suppress=missingIncludeSystem -I. $(FMT_FILES)
 
 docker-build:
 	docker compose -f docker/docker-compose.yml build

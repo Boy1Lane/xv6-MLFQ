@@ -4,20 +4,47 @@ on:
   push:
     branches: [ main, master ]
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     branches: [ main, master ]
+  workflow_call:
+    inputs:
+      release_version:
+        required: true
+        type: string
+    outputs:
+      sha256:
+        value: ${{ jobs.kernel-build.outputs.sha256 }}
+      image_digest:
+        value: ${{ jobs.docker-publish.outputs.digest }}
+  workflow_dispatch:
+    inputs:
+      run_benchmark:
+        description: 'Run 5-run MLFQ vs RR benchmark suite'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !inputs.release_version }}
 
 jobs:
+  lint:
+    uses: ./.github/workflows/lint.yml
+
   kernel-build:
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+      sha256: ${{ steps.package.outputs.sha256 }}
     name: Build Kernel, Userland & Host Unit Tests
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Checkout Codebase
-        uses: actions/checkout@v5
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Install Toolchain & QEMU RISC-V
         uses: ./.github/actions/setup-xv6-toolchain
@@ -25,52 +52,88 @@ jobs:
       - name: Run Host Crypto Unit Tests
         run: make test-unit
 
-      - name: Verify MLFQ & RR Kernel Compilation
+      - name: Test release tooling
+        run: python3 -m unittest discover -s tests -p 'test_*.py'
+
+      - name: Package MLFQ, RR and pristine filesystem
+        id: package
+        env:
+          VERSION: ${{ inputs.release_version || 'v0.0.0-ci' }}
         run: |
-          make clean
-          make kernel/kernel fs.img
-          make kernel/kernel SCHED_MODE=1
-          make clean
-          make kernel/kernel fs.img
+          set -euo pipefail
+          bash scripts/package.sh "$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(cut -d ' ' -f1 dist/SHA256SUMS)" >> "$GITHUB_OUTPUT"
+
+      - name: Verify both packaged boot modes
+        env:
+          VERSION: ${{ steps.package.outputs.version }}
+        run: |
+          python3 scripts/release.py unpack "$VERSION" prebuilt
+          python3 scripts/test-xv6.py --prebuilt prebuilt smoke
+
+      - name: Upload tested release bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload boot failure log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qemu-failure-log-smoke
+          path: test-xv6.out
+          if-no-files-found: ignore
+          retention-days: 7
 
   edr-mlfq-tests:
-    name: Security & Scheduler Verification Suite
+    name: Security & Scheduler Suite (${{ matrix.shard }})
     needs: kernel-build
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: edr-detection
+            targets: edr edr_evasion global_pressure
+          - shard: edr-security-ops
+            targets: security unquarantine persistent_log
+          - shard: mlfq-and-workloads
+            targets: mlfq false_positive
     steps:
       - name: Checkout Codebase
-        uses: actions/checkout@v5
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Install Toolchain & QEMU RISC-V
         uses: ./.github/actions/setup-xv6-toolchain
 
-      - name: Execute Host Crypto Unit Tests
-        run: make test-unit
+      - uses: ./.github/actions/fetch-xv6
+        with:
+          version: ${{ needs.kernel-build.outputs.version }}
+          sha256: ${{ needs.kernel-build.outputs.sha256 }}
 
-      - name: Execute EDR Detection Tests
-        run: make test-edr
+      - name: Execute Suite Targets
+        env:
+          TARGETS: ${{ matrix.targets }}
+        run: |
+          set -euo pipefail
+          for t in $TARGETS; do
+            echo "=== $t ==="
+            python3 scripts/test-xv6.py --prebuilt prebuilt "$t"
+          done
 
-      - name: Execute EDR Evasion Tests (Tree & Orphan)
-        run: make test-evasion
-
-      - name: Execute Privilege & Anti-Spoofing Tests
-        run: make test-security
-
-      - name: Execute MLFQ Scheduler Tests (Demotion, Anti-Gaming, Aging)
-        run: make test-mlfq
-
-      - name: Execute False Positive Workload Tests
-        run: make test-false-positive
-
-      - name: Execute Unquarantine Flow Tests
-        run: make test-unquarantine
-
-      - name: Execute Global Pressure Limiter Tests
-        run: make test-global-pressure
-
-      - name: Execute Persistent Log & Reboot Survival Tests
-        run: make test-persistent-log
+      - name: Upload QEMU Failure Log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qemu-failure-log-${{ matrix.shard }}
+          path: test-xv6.out
+          if-no-files-found: ignore
+          retention-days: 7
 
   usertests-quick:
     name: Core OS Usertests (Quick)
@@ -79,33 +142,150 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Checkout Codebase
-        uses: actions/checkout@v5
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Install Toolchain & QEMU RISC-V
         uses: ./.github/actions/setup-xv6-toolchain
 
+      - uses: ./.github/actions/fetch-xv6
+        with:
+          version: ${{ needs.kernel-build.outputs.version }}
+          sha256: ${{ needs.kernel-build.outputs.sha256 }}
+
       - name: Execute Core Usertests
-        run: python3 scripts/test-xv6.py -q usertests
+        run: python3 scripts/test-xv6.py --prebuilt prebuilt -q usertests
+
+      - name: Upload QEMU Failure Log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qemu-failure-log-usertests
+          path: test-xv6.out
+          if-no-files-found: ignore
+          retention-days: 7
 
   docker-build:
-    name: Docker Image Build Check
+    outputs:
+      image_id: ${{ steps.export.outputs.image_id }}
+    name: Docker Image Build, Smoke Test & Scan
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Checkout Codebase
-        uses: actions/checkout@v5
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      - name: Build Docker Image
-        run: docker build -f docker/Dockerfile .
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Prepare OCI labels
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+
+      - name: Build & Load Docker Image (GHA Cache)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          push: false
+          load: true
+          tags: xv6-edr-mlfq:ci
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Measure loaded image size
+        run: |
+          size=$(docker image inspect --format '{{.Size}}' xv6-edr-mlfq:ci)
+          printf '{"commit":"%s","bytes":%s}\n' "$GITHUB_SHA" "$size" > "$RUNNER_TEMP/image.json"
+          echo "Image size: $size bytes" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        continue-on-error: true
+        with:
+          name: image-metrics
+          path: ${{ runner.temp }}/image.json
+
+      - name: Verify Non-Root Default User & Installed Tools
+        run: |
+          set -euo pipefail
+          uid="$(docker run --rm --entrypoint id xv6-edr-mlfq:ci -u)"
+          test "$uid" != "0"
+          echo "Container default UID: $uid"
+          docker run --rm --entrypoint bash xv6-edr-mlfq:ci -c "
+            set -euo pipefail
+            riscv64-unknown-elf-gcc --version | sed -n '1p'
+            qemu-system-riscv64 --version | sed -n '1p'
+            clang-format --version
+            cppcheck --version
+            shellcheck --version | sed -n '1,2p'
+          "
+
+      - name: Smoke Test Unit Tests & Kernel Build in Container
+        run: |
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -v "$PWD:/workspace" \
+            -w /workspace \
+            --entrypoint bash \
+            xv6-edr-mlfq:ci \
+            -c "make test-unit && make kernel/kernel fs.img"
+
+      - name: Trivy Vulnerability Report (HIGH, CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: xv6-edr-mlfq:ci
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          format: table
+          exit-code: '0'
+
+      - name: Trivy Security Gate (CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: xv6-edr-mlfq:ci
+          vuln-type: os,library
+          severity: CRITICAL
+          ignore-unfixed: true
+          format: table
+          exit-code: '1'
+
+      - name: Export the scanned image for promotion
+        id: export
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        run: |
+          set -euo pipefail
+          echo "image_id=$(docker image inspect --format '{{.Id}}' xv6-edr-mlfq:ci)" >> "$GITHUB_OUTPUT"
+          docker save xv6-edr-mlfq:ci | gzip -1 > "$RUNNER_TEMP/scanned-image.tar.gz"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.export.outcome == 'success'
+        with:
+          name: scanned-image
+          path: ${{ runner.temp }}/scanned-image.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
 
   benchmark:
-    name: MLFQ vs RR Benchmark (stats + artifacts)
+    permissions:
+      contents: read
+      actions: read
+    name: MLFQ vs RR Benchmark (stats + gate)
     needs: kernel-build
+    if: >-
+      inputs.release_version != '' ||
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && inputs.run_benchmark) ||
+      (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'run-benchmark'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Checkout Codebase
-        uses: actions/checkout@v5
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Install Toolchain & QEMU RISC-V
         uses: ./.github/actions/setup-xv6-toolchain
@@ -113,14 +293,107 @@ jobs:
           extra-packages: python3-matplotlib
           cache-suffix: benchmark
 
+      - uses: ./.github/actions/fetch-xv6
+        with:
+          version: ${{ needs.kernel-build.outputs.version }}
+          sha256: ${{ needs.kernel-build.outputs.sha256 }}
+
       - name: Execute Benchmark Suite
-        run: python3 scripts/test-xv6.py benchmark
+        run: python3 scripts/test-xv6.py --prebuilt prebuilt benchmark
 
       - name: Upload Benchmark Artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: benchmark-results
           path: |
+            benchmark.json
             benchmark_results.csv
             benchmark_plot.png
           if-no-files-found: error
+
+      - name: Compare MLFQ with previous successful main run
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/performance.py compare
+
+      - name: Publish Step Summary & Check Regression Gate
+        run: python3 scripts/ci_summary.py --csv benchmark_results.csv --check-regression --expected-runs 5
+
+      - name: Upload QEMU Failure Log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qemu-failure-log-benchmark
+          path: test-xv6.out
+          if-no-files-found: ignore
+          retention-days: 7
+
+  docker-publish:
+    name: Promote scanned image to GHCR
+    needs: [lint, docker-build, edr-mlfq-tests, usertests-quick, benchmark]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: scanned-image
+          path: ${{ runner.temp }}
+
+      - name: Check scanned image identity
+        env:
+          EXPECTED_ID: ${{ needs.docker-build.outputs.image_id }}
+        run: |
+          docker load -i "$RUNNER_TEMP/scanned-image.tar.gz"
+          test "$(docker image inspect --format '{{.Id}}' xv6-edr-mlfq:ci)" = "$EXPECTED_ID"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push tags for one verified image
+        id: push
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            tags=("sha-${GITHUB_SHA:0:7}" main)
+          else
+            version=${GITHUB_REF_NAME#v}
+            tags=("$version")
+            if [[ "$version" != *-* ]]; then
+              tags+=("${version%.*}" latest)
+            fi
+          fi
+          digest=""
+          for tag in "${tags[@]}"; do
+            docker tag xv6-edr-mlfq:ci "$image:$tag"
+            docker push "$image:$tag" | tee push.log
+            pushed=$(awk '/digest: sha256:/ {print $3}' push.log)
+            [[ "$pushed" =~ ^sha256:[0-9a-f]{64}$ ]]
+            [[ -z "$digest" || "$digest" == "$pushed" ]]
+            digest=$pushed
+          done
+          echo "name=$image" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Published $image@$digest" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Attest promoted container
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.name }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false

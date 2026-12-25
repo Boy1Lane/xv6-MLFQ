@@ -20,6 +20,11 @@ tests/test_crypto.exe
 test-xv6.out
 benchmark_results.csv
 benchmark_plot.png
+dist/
 **/__pycache__
 *.py[cod]
 *.log
+.xv6-releases/
+prebuilt/
+performance-output/
+benchmark.json

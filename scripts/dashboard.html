@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>xv6 · Performance report</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.48 system-ui,sans-serif;background:#f3f5f5;color:#162d39;font-variant-numeric:tabular-nums}
+header{background:#102a38;color:white}main,.top{max-width:1140px;margin:auto;padding:28px}
+.top,.row,.controls{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.top{padding-block:23px}.mark{display:inline-block;background:#5be1b5;color:#102a38;padding:5px 10px;border-radius:6px;margin-right:12px;font:700 17px monospace}
+.top a{color:#a6e2d4}a{color:#006d5f;text-underline-offset:3px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(28px,4vw,42px);letter-spacing:-.045em;margin:2px 0 16px}
+h2{font-size:22px;letter-spacing:-.025em}h3{font-size:16px;margin-bottom:12px}
+section{background:white;padding:24px;border:1px solid #dbe1e2;border-radius:14px;margin:0 0 18px}
+small,.note,label{font-size:13px;color:#526976}.note{margin:12px 0 0;overflow-wrap:anywhere}
+.eyebrow{color:#087361;font:700 12px monospace;letter-spacing:.13em;text-transform:uppercase}
+select,button{padding:8px 11px;color:#163340;border:1px solid #b9cacd;background:white;border-radius:7px;font:inherit;font-size:14px;max-width:100%}
+select{margin-left:5px}button{cursor:pointer}button[aria-pressed=true]{color:white;background:#104c4c;border-color:#104c4c}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:22px 0;gap:12px}
+.card{padding:15px 18px;background:#f3f6f6;border-radius:10px}.card:first-child{background:#e3f7f0;color:#006453}
+.number{font-size:clamp(24px,3.1vw,35px);letter-spacing:-.04em;font-weight:650;margin:3px 0}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:32px}.track{height:13px;background:#edf1f2;border-radius:3px;overflow:hidden}
+.fill{height:100%;background:#0d8875;border-radius:3px}.bar{display:grid;grid-template-columns:80px 1fr 55px;gap:9px;align-items:center;margin:9px 0;font-size:14px}
+.bar b{text-align:right}.table{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:14px}
+td,th{padding:10px;text-align:right;border-bottom:1px solid #e5ebec}td:first-child,th:first-child{text-align:left}th{font-size:12px;color:#526976;font-weight:550}
+.success{color:#00725f}.failure{color:#b63a1a}.cancelled{color:#65737b}
+#plot{display:flex;align-items:flex-end;gap:6px;min-height:154px;margin-top:20px;border-bottom:1px solid #aaa}
+#plot button{flex:1;min-width:5px;max-width:80px;border:none;border-radius:4px 4px 0 0;padding:0;position:relative;background:#8da7b3}
+#plot .success{background:#108973}#plot .failure{background:#d66c42}#plot button[aria-pressed=true]{outline:2px solid #102a38;outline-offset:2px}
+#plot span{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font:12px monospace;color:#243f4f;padding:3px}
+details{margin-top:15px}summary{cursor:pointer;font-weight:600}footer{padding:10px 0 22px;color:#526976;font-size:13px}
+[hidden]{display:none!important}
+@media(max-width:740px){main,.top{padding:16px}section{padding:16px}.cards{grid-template-columns:1fr;gap:6px}.card{padding:10px 14px}.number{display:inline-block;margin-right:12px}.card>small:first-child{display:block}.cols{grid-template-columns:1fr;gap:18px}#plot span{display:none}label{max-width:100%}select{margin-left:0}}
+</style>
+<header><div class="top"><div><span class="mark">xv6</span>edr-mlfq &nbsp; / &nbsp; RISC-V</div><a href="#delivery">CI &amp; delivery ↓</a></div></header>
+<main>
+<div class="eyebrow">Performance report</div><h1>Scheduling &amp; delivery</h1>
+<section id="scheduler">
+<div class="row"><h2>Scheduler comparison</h2><div class="controls">
+<label>Sample <select id="profile"></select></label><label>Baseline <select id="reference"></select></label></div></div>
+<div id="scheduleStats"></div>
+<details id="trends"><summary>Benchmark history by commit</summary><div id="schedHistory" class="table"></div></details>
+</section>
+<section id="lab" hidden><div class="row"><h2>Local CI experiments</h2><div class="eyebrow">Docker · Linux</div></div><div id="labStats"></div></section>
+<section id="delivery">
+<div class="row"><h2>GitHub Actions</h2><div class="controls">
+<select aria-label="Workflow" id="kind"><option value="ci">Main CI</option><option value="release">Release</option></select>
+<select aria-label="Trend metric" id="metric"><option value="wall_s">Elapsed seconds</option><option value="worker_s">Runner minutes</option><option value="toolchain_s">Toolchain seconds</option><option value="docker_s">Docker build seconds</option><option value="image_bytes">Image MiB</option></select></div></div>
+<div id="ciStats"></div><div id="plot"></div>
+<div class="row note" id="legend"><span id="dates"></span><span><b class="success">● Passed</b> &nbsp; <b class="failure">● Failed</b> &nbsp; ● Other</span></div>
+<p class="note">Select a bar or a run to inspect its jobs. Missing measurements are omitted. Runner time sums job durations, including parallel work.</p>
+<div id="filters" class="controls" style="margin-top:20px"><label>Selected run <select id="selected"></select></label><label>Compare with <select id="base"></select></label></div>
+<div class="table" id="comparison"></div>
+<details id="jobDetails"><summary>Job durations and outcomes</summary><div class="table" id="jobs"></div></details>
+</section>
+<footer>Generated from QEMU samples and GitHub Actions job timestamps. <a id="export" download="history.json">Download report data</a></footer>
+</main>
+<script type="application/json" id="payload">__METRICS__</script>
+<script>
+const data=JSON.parse(document.querySelector('#payload').textContent);
+const el=id=>document.getElementById(id);
+const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const n=x=>x==null?'—':Number(x.toFixed(2)).toLocaleString('en-US',{maximumFractionDigits:2});
+const change=(v,b)=>v==null||b==null?'—':b===0?n(v-b)+' absolute':(v>b?'+':'')+n((v/b-1)*100)+'%';
+const card=(label,value,detail)=>'<div class="card"><small>'+esc(label)+'</small><div class="number">'+esc(value)+'</div><small>'+esc(detail)+'</small></div>';
+const table=(cols,rows)=>'<table><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+const colors=['#0d8875','#44647d','#c57e28'];
+function bars(label,items){
+  const max=Math.max(...items.map(x=>x[1]),1);
+  return '<div><h3>'+esc(label)+'</h3>'+items.map(([mode,v],i)=>'<div class="bar"><span>'+esc(mode)+'</span><div class="track"><div class="fill" style="width:'+100*v/max+'%;background:'+colors[i]+'"></div></div><b>'+n(v)+'</b></div>').join('')+'</div>';
+}
+function options(id,labels,idx=0){
+  const select=el(id); select.replaceChildren();
+  labels.forEach((label,i)=>select.add(new Option(label,i)));
+  select.selectedIndex=idx;
+}
+const runs=data.history;
+const ciBench=runs.filter(r=>r.benchmark && r.kind==='ci').reverse();
+const profiles=[...ciBench.map(r=>r.benchmark),...(data.profiles||[])];
+const name=k=>({MLFQ:'MLFQ',RR:'RR · 4',RR1:'RR · 1'})[k]||k;
+function schedule(reset){
+  const report=profiles[+el('profile').value], modes=report.modes;
+  const others=Object.keys(modes).filter(k=>k!=='MLFQ');
+  if(reset) options('reference',others.map(k=>name(k)+(k==='RR1'?' tick':' ticks')));
+  const base=modes[others[+el('reference').value]], m=modes.MLFQ;
+  const value=(s,k)=>s.stats[k].median;
+  const delta=k=>change(value(m,k),value(base,k));
+  const entries=k=>Object.entries(modes).map(([key,s])=>[name(key),value(s,k)]);
+  el('scheduleStats').innerHTML='<div class="cards">'+card('Interactive response',delta('interactive'),'MLFQ vs selected baseline')+
+    card('CPU completion',delta('cpu'),'Elapsed ticks for four workers')+
+    card('P95 extra wake latency',n(m.p95_wake)+' ticks','Baseline '+n(base.p95_wake)+' ticks')+'</div>'+
+    '<div class="cols">'+bars('Median response · ticks / iteration',entries('interactive'))+bars('Median CPU completion · ticks',entries('cpu'))+'</div>'+
+    '<p class="note">'+esc(report.runs+(report.runs===1?' run':' runs')+' per mode · '+15*report.runs+' wakeups per mode · '+report.cpus+' harts · '+report.memory_mib+' MiB · '+report.qemu.split(' (')[0]+' · '+report.timestamp.slice(0,10)+' · '+(report.runner==='local'?'Local build':'GitHub Actions'))+
+    '. Lower is better. Zero extra ticks is below timer resolution.'+(report.runs<5?' Short exploratory sample.':'')+'</p>';
+}
+if(profiles.length){
+  options('profile',profiles.map((s,i)=>(i<ciBench.length?s.commit.slice(0,8):'Profile')+' · '+s.cpus+' CPU · '+s.runs+(s.runs===1?' run':' runs')),
+          Math.max(0,profiles.findIndex((p,i)=>i>=ciBench.length&&p.cpus===3)));
+  el('profile').onchange=()=>schedule(true);el('reference').onchange=()=>schedule(false);schedule(true);
+}else{el('scheduler').hidden=true}
+el('trends').hidden=!ciBench.length;
+el('schedHistory').innerHTML=table(['Commit','Harts','MLFQ response','RR response','MLFQ CPU','MLFQ P95'],ciBench.map(r=>{
+  const b=r.benchmark,m=b.modes.MLFQ;return [r.commit.slice(0,8),b.cpus,n(m.stats.interactive.median),n(b.modes.RR.stats.interactive.median),n(m.stats.cpu.median),n(m.p95_wake)]
+}));
+if(data.ci_comparison){
+  const c=data.ci_comparison,a=c.serial,b=c.parallel,d=data.docker_comparison;
+  el('lab').hidden=false;
+  const rows=[['QEMU wall time (s)',n(a.wall_s),n(b.wall_s),change(b.wall_s,a.wall_s)],['Summed shard time (s)',n(a.worker_s),n(b.worker_s),change(b.worker_s,a.worker_s)]];
+  if(d)rows.push(['Docker build (s)',n(d.rebuild.wall_s),n(d.cached.wall_s),change(d.cached.wall_s,d.rebuild.wall_s)]);
+  el('labStats').innerHTML='<div class="table">'+table(['Measurement','Serial / rebuild','Parallel / cached','Change'],rows)+'</div><p class="note">'+n(c.trials.length)+(c.trials.length===1?' paired QEMU trial':' paired QEMU trials')+' on the same host. Same eight tests, three shards. Excludes setup, queue and transfer times.'+(d?' Docker image size '+n(d.cached.bytes/1048576)+' MiB.':'')+'</p>';
+}
+let series=[];
+const metrics={wall_s:'Elapsed (s)',worker_s:'Runner time (min)',toolchain_s:'Median toolchain setup (s)',docker_s:'Docker build (s)',image_bytes:'Image (MiB)',shard_span_s:'Test shard span (s)'};
+function metric(r,k){return r[k]==null?null:r[k]/({worker_s:60,image_bytes:1048576}[k]||1)}
+function draw(){
+  const a=series[+el('selected').value],b=series[+el('base').value];
+  if(!a)return;
+  const key=el('metric').value, values=series.map(r=>metric(r,key));
+  const max=Math.max(1,...values);
+  el('plot').replaceChildren();
+  values.forEach((v,i)=>{
+    if(v==null)return;
+    const button=document.createElement('button');
+    button.title=series[i].commit.slice(0,8)+' · '+series[i].status+' · '+n(v);
+    button.className=series[i].status;button.setAttribute('aria-pressed',series[i]===a);
+    button.style.height=Math.max(3,v/max*130)+'px';
+    button.innerHTML='<span>'+n(v)+'</span>';
+    button.onclick=()=>{el('selected').selectedIndex=i;draw()};el('plot').append(button)
+  });
+  if(!el('plot').children.length)el('plot').textContent='No samples for this metric.';
+  const repo=data.repo.split('/').map(encodeURIComponent).join('/');
+  el('comparison').innerHTML=table(['Metric','Selected','Baseline','Change'],Object.keys(metrics).map(k=>[metrics[k],n(metric(a,k)),n(metric(b,k)),change(metric(a,k),metric(b,k))]))+
+    '<p class="note"><a href="https://github.com/'+repo+'/actions/runs/'+Number(a.id)+'">Open run '+Number(a.id)+'</a> · '+esc(a.status)+' · '+n(a.passed)+' / '+n(a.test_jobs)+' test jobs passed. Compare successful runs of similar scope.</p>';
+  if(a.jobs.map(j=>j.name).sort().join()!==b.jobs.map(j=>j.name).sort().join()){
+    const warning=document.createElement('p');warning.className='note failure';
+    warning.textContent='These job sets differ. Timing changes may reflect differences in scope.';
+    el('comparison').append(warning);
+  }
+  el('jobs').innerHTML=table(['Job','Outcome','Seconds'],a.jobs.map(j=>[j.name,j.status,n(j.seconds)]));
+}
+function delivery(){
+  series=runs.filter(r=>r.kind===el('kind').value);
+  const completed=series.filter(r=>['success','failure'].includes(r.status)),ok=completed.filter(r=>r.status==='success');
+  for(const id of ['filters','plot','legend','jobDetails','comparison'])el(id).hidden=!series.length;
+  if(!series.length){el('ciStats').textContent='No completed runs yet.';return}
+  const labels=series.map(r=>r.commit.slice(0,8)+' · '+r.timestamp.slice(0,10)+' · '+r.status);
+  const latest=series.length-1;
+  options('selected',labels,latest);options('base',labels,Math.max(0,series.findLastIndex((r,i)=>i<latest&&r.status==='success')));
+  const median=k=>{const v=ok.map(r=>metric(r,k)).filter(x=>x!=null).sort((a,b)=>a-b);return v.length?(v[Math.floor(v.length/2)]+v[Math.floor((v.length-1)/2)])/2:null};
+  el('ciStats').innerHTML='<div class="cards">'+card('Workflow success',completed.length?n(ok.length*100/completed.length)+'%':'—',ok.length+' of '+completed.length+' runs passed, excluding cancellations')+
+    card('Median elapsed',n(median('wall_s'))+' s','Successful runs')+card('Median runner time',n(median('worker_s'))+' min','Successful runs · unrounded job times')+'</div>';
+  el('dates').textContent=series[0].timestamp.slice(0,10)+' → '+series[latest].timestamp.slice(0,10)+' · '+series.length+' runs';
+  draw()
+}
+el('kind').onchange=delivery;for(const id of ['selected','base','metric'])el(id).onchange=draw;
+delivery();
+el('export').href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+</script>
+</html>

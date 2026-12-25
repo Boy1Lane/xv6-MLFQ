@@ -18,7 +18,11 @@
 #define QUANTUM_0      1
 #define QUANTUM_1      4
 #define QUANTUM_2      8
+#ifdef BENCH_RR_ONE
+#define QUANTUM_RR     1
+#else
 #define QUANTUM_RR     4
+#endif
 #define AGING_INTERVAL 100
 #define TICK_CYCLES    1000000ULL
 

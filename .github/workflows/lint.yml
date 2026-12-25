@@ -1,37 +1,133 @@
 name: Code Quality & Style Check
 
 on:
-  push:
-    branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: lint-${{ github.run_id }}
   cancel-in-progress: true
 
 jobs:
   code-style-check:
-    name: Codebase Formatting & Script Audit
+    name: Code Quality, Static Analysis & Lint
     runs-on: ubuntu-24.04
     timeout-minutes: 10
 
     steps:
       - name: Checkout Codebase
-        uses: actions/checkout@v5
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      - name: Install clang-format
+      - name: Prepare APT Archive Cache Directory
+        shell: bash
+        env:
+          CACHE_DIR: ${{ runner.temp }}/apt-lint-cache
+        run: mkdir -p "$CACHE_DIR"
+
+      - name: Restore Lint APT Package Cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/apt-lint-cache
+          key: apt-ubuntu24-lint-v1
+
+      - name: Install Formatters & Static Analyzers
+        shell: bash
+        env:
+          CACHE_DIR: ${{ runner.temp }}/apt-lint-cache
         run: |
+          set -euo pipefail
+          mkdir -p "$CACHE_DIR/partial"
           sudo rm -f /etc/apt/sources.list.d/*azure* /etc/apt/sources.list.d/*microsoft*
-          sudo apt-get update -o Acquire::Retries=5 -o Acquire::http::Timeout=20 -o Acquire::ForceIPv4=true
-          sudo apt-get install -y --no-install-recommends \
-            -o Acquire::Retries=5 -o Acquire::http::Timeout=20 -o Acquire::ForceIPv4=true \
-            clang-format python3
 
-      - name: Check Formatting Standards
+          APT_OPTS=(
+            -o Acquire::Retries=5
+            -o Acquire::http::Timeout=20
+            -o Acquire::https::Timeout=20
+            -o Acquire::ForceIPv4=true
+            -o APT::Keep-Downloaded-Packages=true
+            -o "Dir::Cache::Archives=$CACHE_DIR"
+          )
+
+          PKGS=(
+            clang-format
+            cppcheck
+            shellcheck
+            python3
+            python3-yaml
+          )
+
+          sudo apt-get update "${APT_OPTS[@]}"
+          if ! timeout 180 sudo apt-get install -y --download-only --no-install-recommends "${APT_OPTS[@]}" "${PKGS[@]}"; then
+            echo "::warning::Primary Ubuntu mirror stalled or failed; falling back to archive.ubuntu.com"
+            sudo rm -rf "$CACHE_DIR/partial"/*
+            if [ -f /etc/apt/apt-mirrors.txt ]; then
+              echo "http://archive.ubuntu.com/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
+            fi
+            if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
+              sudo sed -i -E \
+                -e 's|mirror\+file:/etc/apt/apt-mirrors\.txt|http://archive.ubuntu.com/ubuntu|g' \
+                -e 's|http://[^[:space:]]*ec2\.archive\.ubuntu\.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' \
+                /etc/apt/sources.list.d/ubuntu.sources
+            fi
+            sudo apt-get update "${APT_OPTS[@]}"
+            sudo apt-get install -y --download-only --no-install-recommends "${APT_OPTS[@]}" "${PKGS[@]}"
+          fi
+
+          sudo apt-get install -y --no-download --no-install-recommends "${APT_OPTS[@]}" "${PKGS[@]}"
+          sudo rm -rf "$CACHE_DIR/partial" "$CACHE_DIR/lock"
+          sudo chown -R "$(id -u):$(id -g)" "$CACHE_DIR"
+
+      - name: Check C/H Formatting Standards
         run: make fmt-check
 
-      - name: Validate Shell & Python Scripts
+      - name: Run C/H Static Analysis (cppcheck)
+        run: make lint-c
+
+      - name: Validate Shell Scripts
         run: |
-          bash -n scripts/gen-whitelist.sh
-          python3 -B -c "import ast, pathlib; ast.parse(pathlib.Path('scripts/test-xv6.py').read_text(encoding='utf-8'))"
+          for script in scripts/*.sh; do bash -n "$script"; done
+          shellcheck scripts/*.sh
+
+      - name: Validate Python Scripts (AST)
+        run: |
+          python3 -B - <<'PYEOF'
+          import ast
+          import pathlib
+          import sys
+
+          scripts = sorted(pathlib.Path("scripts").glob("*.py"))
+          if not scripts:
+              print("No Python scripts found under scripts/", file=sys.stderr)
+              sys.exit(1)
+          for path in scripts:
+              ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+              print(f"OK: {path}")
+          PYEOF
+
+      - name: Validate YAML Syntax
+        run: |
+          python3 -B - <<'PYEOF'
+          import pathlib
+          import sys
+          import yaml
+
+          files = sorted(pathlib.Path(".github").rglob("*.yml"))
+          compose = pathlib.Path("docker/docker-compose.yml")
+          if compose.exists():
+              files.append(compose)
+          if not files:
+              print("No YAML files found", file=sys.stderr)
+              sys.exit(1)
+          for path in files:
+              yaml.safe_load(path.read_text(encoding="utf-8"))
+              print(f"OK: {path}")
+          PYEOF
+
+      - name: Lint Dockerfile (hadolint)
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: docker/Dockerfile
+          failure-threshold: warning

@@ -1,0 +1,57 @@
+name: Scheduler profiling
+
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: Repetitions per scheduler per CPU count
+        type: choice
+        options: ['5', '20', '30']
+        default: '20'
+
+permissions:
+  contents: read
+
+jobs:
+  profile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        cpus: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: ./.github/actions/setup-xv6-toolchain
+      - name: Measure MLFQ, RR and one-tick RR
+        env:
+          RUNS: ${{ inputs.runs }}
+          CPUS: ${{ matrix.cpus }}
+        run: bash scripts/profile.sh "$CPUS" "$RUNS"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: profile-${{ matrix.cpus }}
+          path: performance-output/
+          if-no-files-found: warn
+
+  report:
+    needs: profile
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: profile-*
+          merge-multiple: true
+          path: profiles
+      - run: python3 scripts/performance.py dashboard --lab profiles
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: profile-dashboard
+          path: performance-output/site/

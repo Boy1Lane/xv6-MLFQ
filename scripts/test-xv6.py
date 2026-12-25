@@ -5,14 +5,22 @@
 #
 
 import argparse
+import hashlib
 import inspect
+import json
+import math
+import platform
+from datetime import datetime, timezone
 import os
+from pathlib import Path
 import queue
 import re
+import shutil
 import signal
 import statistics
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from subprocess import run
@@ -20,21 +28,44 @@ from subprocess import run
 parser = argparse.ArgumentParser()
 parser.add_argument("testrex", help="test name or regular expression")
 parser.add_argument("-q", action="store_true", help="usertests quick")
-args = parser.parse_args()
+parser.add_argument("--prebuilt", type=Path, help="Use an unpacked release and a private disk")
+parser.add_argument("--runs", type=int, default=5, help="Samples per mode in benchmark")
+parser.add_argument("--cpus", type=int, default=os.getenv("CPUS", "3"), help="QEMU hart count")
+parser.add_argument("--rr-one", action="store_true", help="Include prebuilt kernel-rr-one")
+active_vm = None
 
-BENCH_RUNS = 5
 BENCH_CSV = "benchmark_results.csv"
 BENCH_PNG = "benchmark_plot.png"
+# Serial chunks can end between digits. Only accept complete measurement lines.
+CPU_RESULT = r"BENCH_DONE total_ticks=(\d+)\n|BENCH_FAIL"
+INTERACTIVE_RESULT = (
+    r"INTERACTIVE_DONE response_ticks=(\d+) latency_ticks=(\d+) avg_x10=(\d+)\n"
+    r"|INTERACTIVE_FAIL"
+)
 
 
 class QEMU(object):
-    def __init__(self, reset=False, make_target="qemu"):
+    def __init__(self, reset=False, make_target="qemu", rr_one=False):
+        global active_vm
+        active_vm = self
+        self.output = ""
+        self.transcript = []
+        self.proc = None
         self.make_target = make_target
-        if reset:
+        q = ["make", make_target]
+        if args.prebuilt:
+            mode = "rr" if make_target == "qemu-rr" else "mlfq"
+            kernel = "kernel-rr-one" if rr_one else "kernel-" + mode
+            disk = Path(args.scratch) / "fs.img"
+            if reset or not disk.exists():
+                shutil.copyfile(args.prebuilt / "fs.img", disk)
+            q = ["make", "qemu-prebuilt", "TOOLPREFIX=riscv64-unknown-elf-",
+                 f"QEMU_KERNEL={args.prebuilt / kernel}", f"QEMU_DISK={disk}"]
+        elif reset:
             self.build_xv6(make_target)
             self.reset_fs()
 
-        q = ["make", make_target]
+        q.append(f"CPUS={args.cpus}")
         kwargs = dict(
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -46,12 +77,15 @@ class QEMU(object):
             kwargs["start_new_session"] = True
 
         self.proc = subprocess.Popen(q, **kwargs)
-        self.output = ""
         self.outbytes = bytearray()
         self._queue = queue.Queue()
         self._reader_thread = threading.Thread(target=self._reader, daemon=True)
         self._reader_thread.start()
         self.wait_boot()
+        if args.prebuilt and f"scheduler: {mode.upper()}\n" not in self.output:
+            self.error(f"expected {mode} kernel")
+        if args.prebuilt and rr_one != ("benchmark RR quantum: 1" in self.output):
+            self.error("wrong RR quantum")
 
     def _reader(self):
         try:
@@ -76,7 +110,8 @@ class QEMU(object):
                 self.error()
             time.sleep(0.3)
             self.read()
-            if "$ " in self.output or self.output.rstrip().endswith("$"):
+            # On SMP, the two prompt bytes can straddle the daemon's output.
+            if "$" in self.output.partition("xv6 kernel is booting")[2]:
                 return True
         print(f"ERROR: QEMU boot timeout after 60s:\n{self.output}")
         self.error()
@@ -101,6 +136,8 @@ class QEMU(object):
     def save_output(self):
         try:
             with open("test-xv6.out", "w", encoding="utf-8", errors="replace") as f:
+                f.write(f"Test: {args.testrex}, target: {self.make_target}\n")
+                f.writelines(self.transcript)
                 f.write(self.output)
         except OSError as e:
             print("Provided a bad results path. Error:", e)
@@ -178,7 +215,6 @@ class QEMU(object):
             print("FAIL: match failed", regexps)
         else:
             print("FAIL: timeout or test failed")
-        self.save_output()
         self.stop()
         sys.exit(1)
 
@@ -204,7 +240,8 @@ class QEMU(object):
             self.read()
             lines = self.lines()
             new_lines = lines[seen_lines:]
-            seen_lines = len(lines)
+            # Revisit an incomplete line when the next serial chunk arrives.
+            seen_lines = len(lines) - int(bool(lines) and not self.output.endswith("\n"))
             for line in new_lines:
                 if any(re.match(r, line) for r in regexps):
                     print(line)
@@ -214,6 +251,7 @@ class QEMU(object):
 
     def clear_output(self):
         self.read()
+        self.transcript.append(self.output)
         self.output = ""
         self.outbytes = bytearray()
 
@@ -221,11 +259,11 @@ class QEMU(object):
         deadline = time.time() + timeout
         while time.time() < deadline:
             self.read()
-            if re.search(r"edr_daemon: started successfully", self.output):
+            banner = re.sub(r"[\s$]+", "", self.output)
+            if "edr_daemon:startedsuccessfully" in banner:
                 return True
             time.sleep(0.3)
         print("FAIL: EDR daemon failed to start within timeout")
-        self.save_output()
         self.stop()
         sys.exit(1)
 
@@ -675,6 +713,18 @@ def test_persistent_log():
     print("OK: persistent log recorded alert and survived reboot")
 
 
+def test_smoke():
+    for target in ("qemu", "qemu-rr"):
+        q = QEMU(reset=True, make_target=target)
+        q.wait_daemon()
+        if "entries verified (HMAC-SHA256)" not in q.output:
+            q.error("whitelist verification")
+        if not q.run_prog("ps_monitor once", r"^PID\s+Q\s+TICKS\s+TOTAL\s+STATE", 10):
+            q.error("ps_monitor once")
+        q.stop()
+        print(f"{target}: boot, whitelist, daemon and shell OK")
+
+
 def test_all():
     test_edr()
     test_edr_evasion()
@@ -696,22 +746,69 @@ def _stats(values):
     }
 
 
+def wake_samples(output, total):
+    match = re.search(r"^WAKE_LATENCY((?: [0-9]+)+)$", output, re.MULTILINE)
+    values = list(map(int, match[1].split())) if match else []
+    if len(values) != 15 or sum(values) != total:
+        raise ValueError("Incomplete wake latency samples")
+    return values
+
+
+def p95(values):
+    return sorted(values)[math.ceil(0.95 * len(values)) - 1]
+
+
+def workload_digest():
+    digest = hashlib.sha256()
+    for name in ("bench_rr.c", "bench_int.c"):
+        digest.update((Path(__file__).resolve().parents[1] / "user" / name).read_bytes())
+    return digest.hexdigest()
+
+
+def benchmark_metadata():
+    def command(*cmd):
+        return subprocess.check_output(cmd, text=True).splitlines()[0]
+
+    info = {}
+    if args.prebuilt:
+        info = dict(line.split("=", 1) for line in
+                    (args.prebuilt / "BUILD_INFO.txt").read_text().splitlines())
+    else:
+        try:
+            info["commit"] = command("git", "rev-parse", "HEAD")
+            info["gcc"] = command("riscv64-unknown-elf-gcc", "--version")
+        except (OSError, subprocess.CalledProcessError):
+            pass
+    return {
+        "schema": 1, "timestamp": datetime.now(timezone.utc).isoformat(),
+        "commit": info.get("commit", "unknown"), "gcc": info.get("gcc", "unknown"),
+        "qemu": command("qemu-system-riscv64", "--version"), "cpus": args.cpus,
+        "host_cpus": os.cpu_count(), "arch": platform.machine(),
+        "runner": os.getenv("ImageOS", "local"), "runs": args.runs,
+        "workload": workload_digest(), "memory_mib": 128, "rr_quantum": 4, "modes": {},
+    }
+
+
 def test_benchmark():
-    print(f"=== BENCHMARK: MLFQ vs RR ({BENCH_RUNS} runs/cell, SMP) ===")
+    print(f"=== BENCHMARK: MLFQ vs RR ({args.runs} runs/cell, SMP) ===")
     results = {}
 
-    for mode_name, target in [("MLFQ", "qemu"), ("RR", "qemu-rr")]:
+    report = benchmark_metadata()
+    modes = [("MLFQ", "qemu"), ("RR", "qemu-rr")]
+    if args.rr_one:
+        modes.append(("RR1", "qemu-rr"))
+    for mode_name, target in modes:
         print(f"\n--- {mode_name} ({target}) ---")
-        q = QEMU(reset=True, make_target=target)
+        q = QEMU(reset=True, make_target=target, rr_one=mode_name == "RR1")
         q.wait_daemon()
         results[mode_name] = {}
 
         # 1. CPU-bound throughput
         cpu_samples = []
-        for i in range(BENCH_RUNS):
-            m = q.run_prog_checked("bench_rr", r"total_ticks=(\d+)", timeout=90)
-            if m is None:
-                print(f"FAIL: [cpu] run {i + 1} timed out for {mode_name}")
+        for i in range(args.runs):
+            m = q.run_prog_checked("bench_rr", CPU_RESULT, timeout=90)
+            if m is None or m.group(1) is None:
+                print(f"FAIL: [cpu] run {i + 1} failed for {mode_name}")
                 q.stop()
                 sys.exit(1)
             val = int(m.group(1))
@@ -722,18 +819,22 @@ def test_benchmark():
         # 2. Interactive responsiveness under oversubscribed CPU contention
         resp_samples = []
         lat_samples = []
-        for i in range(BENCH_RUNS):
+        wakeups = []
+        for i in range(args.runs):
             m = q.run_prog_checked(
                 "bench_int",
-                r"INTERACTIVE_DONE response_ticks=(\d+) latency_ticks=(\d+) avg_x10=(\d+)",
+                INTERACTIVE_RESULT,
                 timeout=90,
             )
-            if m is None:
-                print(f"FAIL: [interactive] run {i + 1} timed out for {mode_name}")
+            if m is None or m.group(1) is None:
+                print(f"FAIL: [interactive] run {i + 1} failed for {mode_name}")
                 q.stop()
                 sys.exit(1)
             resp_avg = int(m.group(3)) / 10.0
             lat_total = int(m.group(2))
+            if int(m[1]) != 30 + lat_total or int(m[3]) != int(m[1]) * 10 // 15:
+                q.error("interactive totals do not match the timing samples")
+            wakeups.append(wake_samples(q.output, lat_total))
             resp_samples.append(resp_avg)
             lat_samples.append(lat_total)
             print(
@@ -741,14 +842,21 @@ def test_benchmark():
             )
         results[mode_name]["interactive"] = _stats(resp_samples)
         results[mode_name]["latency"] = _stats(lat_samples)
+        report["modes"][mode_name] = {
+            "stats": results[mode_name], "cpu": cpu_samples, "interactive": resp_samples,
+            "latency": lat_samples, "wakeups": wakeups,
+            "p95_wake": p95([value for trial in wakeups for value in trial]),
+        }
         q.stop()
+
+    Path("benchmark.json").write_text(json.dumps(report, indent=2) + "\n")
 
     with open(BENCH_CSV, "w", encoding="utf-8") as f:
         f.write("mode,metric,runs,min,median,max,stdev\n")
-        for mode in results:
+        for mode in ("MLFQ", "RR"):
             for key, st in results[mode].items():
                 f.write(
-                    f"{mode},{key},{BENCH_RUNS},{st['min']},"
+                    f"{mode},{key},{args.runs},{st['min']},"
                     f"{st['median']},{st['max']},{st['stdev']:.3f}\n"
                 )
     print(f"\nWrote {BENCH_CSV}")
@@ -783,7 +891,7 @@ def test_benchmark():
         )
         ax.set_ylabel("ticks (lower is better)")
         ax.set_title(
-            f"MLFQ vs Round-Robin (median of {BENCH_RUNS} runs, error=stdev)"
+            f"MLFQ vs Round-Robin (median of {args.runs} runs, error=stdev)"
         )
         ax.legend()
         fig.tight_layout()
@@ -830,4 +938,22 @@ def main():
         test_usertests(test=args.testrex)
 
 
-main()
+if __name__ == "__main__":
+    args = parser.parse_args()
+    if not 1 <= args.cpus <= 8 or not 1 <= args.runs <= 100:
+        parser.error("expected 1-8 CPUs and 1-100 runs")
+    if args.rr_one and not args.prebuilt:
+        parser.error("--rr-one requires --prebuilt")
+    with tempfile.TemporaryDirectory(prefix="xv6-test-") as args.scratch:
+        try:
+            main()
+        except BaseException:
+            if active_vm is not None:
+                try:
+                    if active_vm.proc is not None:
+                        active_vm.stop()
+                        active_vm._reader_thread.join(timeout=1)
+                        active_vm.read()
+                finally:
+                    active_vm.save_output()
+            raise

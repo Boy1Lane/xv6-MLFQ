@@ -35,6 +35,7 @@ __pycache__/
 test-xv6.out
 benchmark_results.csv
 benchmark_plot.png
+dist/
 .sched-mode
 *-run.log
 
@@ -49,3 +50,7 @@ benchmark_plot.png
 .DS_Store
 Thumbs.db
 *:Zone.Identifier
+.xv6-releases/
+prebuilt/
+performance-output/
+benchmark.json

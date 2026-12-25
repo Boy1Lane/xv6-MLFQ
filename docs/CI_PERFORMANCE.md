@@ -1,0 +1,72 @@
+# Scheduler and delivery measurements
+
+[Download the recorded data](performance-snapshot.json) or regenerate the interactive report from the repository root, offline.
+
+```bash
+python3 scripts/performance.py dashboard --history docs/performance-snapshot.json
+```
+
+Open `performance-output/site/index.html`. The HTML includes its data and uses no external scripts. Select the hart count and RR quantum, compare two workflow runs, or inspect individual jobs. The snapshot combines a local development build based on `2a8cdeb` with earlier GitHub Actions runs. Local measurements include uncommitted changes.
+
+## Scheduler
+
+The local Docker environment reported 12 host CPUs, RISC-V GCC 13.2.0 and QEMU 8.2.2 with 128 MiB guest RAM. Each row shows median ticks for MLFQ, the project's four-tick RR, and experimental one-tick RR, in that order.
+
+| Harts | Runs per mode | Interactive ticks per iteration | CPU completion ticks | P95 extra wake ticks |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 2 | 2.40 / 24.00 / 6.00 | 16 / 17 / 21 | 4 / 22 / 4 |
+| 2 | 2 | 2.05 / 12.00 / 5.45 | 10 / 10 / 10 | 0 / 10 / 4 |
+| 3 | 5 | 2.00 / 6.30 / 2.70 | 9 / 8 / 8 | 0 / 7 / 2 |
+| 4 | 2 | 2.00 / 4.15 / 2.15 | 6.5 / 7 / 6 | 0 / 5 / 1 |
+
+With three harts, MLFQ reduced median response time by 68.3% against RR4 and 25.9% against RR1. CPU completion took one additional tick (+12.5%) against either baseline. The difference between the RR baselines shows why the time slice matters. The two-run rows are exploratory. Results vary with host scheduling.
+
+- `bench_rr` measures elapsed ticks for four CPU workers. Fewer ticks mean faster completion.
+- `bench_int` measures 15 sleeps of two ticks under load from six workers. The existing mean response per run is truncated to one decimal place. The median uses those run means. P95 uses the nearest rank across all individual extra delays, each equal to `max(0, response - 2)`. For three harts the sample contains 75 wakeups per mode. Zero ticks is the timer's resolution limit.
+- Modes run in fixed order, one fresh VM per mode and multiple repetitions in each. The benchmark records measurements after the timed loop. Repetitions share a VM and can be correlated. Avoid running other heavy jobs during dedicated profiling.
+
+### Repeat or check a regression
+
+```bash
+make test-benchmark
+python3 scripts/ci_summary.py --check-regression --expected-runs 5
+python3 scripts/performance.py compare --baseline previous/benchmark.json --strict
+make benchmark-profile CPUS=3 RUNS=20
+```
+
+The normal path still produces the original two-mode CSV and plot plus `benchmark.json` with samples, per-wakeup values, workload fingerprint and environment. The optional profile operates in a private directory and writes `performance-output/cpu-3.json`. Repeating with another hart count preserves earlier files. The manual **Scheduler profiling** workflow runs 1, 2, 3 and 4 harts in parallel with 5, 20 or 30 repetitions. Its extra RR kernel stays out of the release.
+
+The blocking check requires a strictly smaller MLFQ interactive median and at most 1.5 times RR4 CPU ticks. An additional history check searches the 12 most recent completed main pushes for an earlier successful, different commit with matching workload, sample count, scheduler settings, host architecture, runner image family, CPU counts, QEMU and GCC. A rise above 15% in CPU time, interactive response or P95 triggers a warning. A positive P95 after zero is reported in ticks. The 15% default is a provisional noise allowance. Calibrate it using comparable runner data before making it mandatory. Missing history, including expired artifacts, skips this advisory comparison. Locally, `--strict` fails on a regression or a missing compatible baseline.
+
+## Delivery
+
+### Controlled local comparisons
+
+| Measurement | Sequential or rebuilt | Parallel or cached | Change |
+| --- | ---: | ---: | ---: |
+| Median QEMU elapsed time | 57.82 s | 26.17 s | −54.7% |
+| Median summed worker time | 57.82 s | 59.91 s | +3.6% |
+| Docker build | 235.479 s | 3.245 s | −98.6% |
+
+Sharding saved 31.65 seconds of waiting while using 2.09 more summed worker seconds. The Docker image measured 2102.7 MiB in both builds. These are local values. A hosted end-to-end speedup is still unmeasured.
+
+```bash
+# Use a clean checkout for packaging and a new unpack directory.
+bash scripts/package.sh v0.0.0-lab
+python3 scripts/release.py unpack v0.0.0-lab prebuilt
+make ci-compare PREBUILT=prebuilt
+python3 scripts/compare_docker.py
+python3 scripts/performance.py dashboard --history docs/performance-snapshot.json --lab performance-output
+```
+
+The QEMU comparison runs the same eight tests against the same archive, alternating serial-first and parallel-first order across three pairs. Each worker has its own disk and logs. Any failed test aborts the measurement. The wall clock includes test process and VM startup. Summed worker seconds add each shard's duration even when they overlap. The calculation excludes hosted runner provisioning, cache transfers and other CI jobs.
+
+Docker compares one `--no-cache` layer rebuild with an immediate repeat using the same Dockerfile. The base image was already available. The experiment leaves shared caches intact. Package downloads, host load and image export can dominate the rebuild. Docker and some QEMU tests overlapped on this host. These results describe a local experiment.
+
+### GitHub Actions baseline
+
+The [last green main run before these workspace changes](https://github.com/Boy1Lane/xv6-edr-mlfq/actions/runs/48452119413) took 193 seconds elapsed and 451 summed job-seconds (7.52 runner-minutes). Median toolchain setup was 34 seconds and Docker build took 58 seconds. The benchmark job finished last. Faster test shards alone therefore cannot guarantee a shorter pipeline. Across the recorded 12 runs, seven passed, four failed and one was cancelled. Earlier runs covered different jobs. Compare the new pipeline with equivalent future runs before claiming a hosted improvement.
+
+The **Performance dashboard** workflow runs after trusted main or release pushes and supports manual refresh. It queries up to 20 completed main CI pushes and five release pushes, including failed attempts. For each run it uses the latest attempt's job timestamps. Elapsed time runs from attempt start to last job completion. Runner minutes sum actual job durations without billing rounding. Cancelled runs stay visible but do not count toward success rate. Missing job or artifact measurements appear as gaps.
+
+The `performance-dashboard` artifact contains HTML and a JSON export. Save the export for comparisons beyond Actions retention. For a live refresh outside CI, authenticate the GitHub CLI with Actions read access and run `GITHUB_REPOSITORY=Boy1Lane/xv6-edr-mlfq python3 scripts/performance.py dashboard`. For optional hosting, choose GitHub Actions as the repository's Pages source and set the repository variable `PUBLISH_PERFORMANCE_PAGES=true`. This deploys the report to the repository's Pages site. Leave it unset if the site is already in use.

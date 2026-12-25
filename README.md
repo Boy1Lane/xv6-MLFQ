@@ -2,6 +2,7 @@
 
 [![CI Build & Test Verification](https://github.com/Boy1Lane/xv6-edr-mlfq/actions/workflows/ci.yml/badge.svg)](https://github.com/Boy1Lane/xv6-edr-mlfq/actions/workflows/ci.yml)
 [![Code Quality & Style Check](https://github.com/Boy1Lane/xv6-edr-mlfq/actions/workflows/lint.yml/badge.svg)](https://github.com/Boy1Lane/xv6-edr-mlfq/actions/workflows/lint.yml)
+[![Release & Supply-Chain Publish](https://github.com/Boy1Lane/xv6-edr-mlfq/actions/workflows/release.yml/badge.svg)](https://github.com/Boy1Lane/xv6-edr-mlfq/actions/workflows/release.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Architecture: RISC-V 64](https://img.shields.io/badge/Architecture-RISC--V%2064bit-blue.svg)](https://riscv.org/)
 
@@ -71,19 +72,30 @@ graph TD
 
 ## Performance Benchmarks (`-smp 3`, QEMU TCG)
 
-Measured across 5 independent runs per scheduler mode on QEMU RISC-V (`-smp 3`, `128M` RAM, host TCG emulation; see `scripts/test-xv6.py benchmark`, generated via `make test-benchmark`):
+[Performance measurements and dashboard guide](docs/CI_PERFORMANCE.md) covers the current multi-CPU experiments, one-tick RR sensitivity check, per-wakeup P95, CI timings and raw data. To open the offline report, run `python3 scripts/performance.py dashboard --history docs/performance-snapshot.json` and open `performance-output/site/index.html`.
+
+The earlier reference measurements below used 5 repetitions per workload in one VM per scheduler mode (RR quantum 4 ticks) on QEMU RISC-V (`-smp 3`, `128M` RAM, host TCG emulation; see `scripts/test-xv6.py benchmark`, generated via `make test-benchmark`):
 
 | Metric | MLFQ (median, min–max, stdev) | Round-Robin (median, min–max, stdev) | Comparison |
 | :--- | :---: | :---: | :---: |
 | **CPU-bound throughput** (`bench_rr`, 4 workers) | **8 ticks** (`8–8`, ±0.00) | 8 ticks (`8–9`, ±0.45) | Matches RR throughput |
 | **Interactive response / iter** (`bench_int`, 6 background workers, `sleep(2)`) | **2.0 ticks** (`2.0–2.4`, ±0.18) | 6.3 ticks (`4.5–6.5`, ±0.86) | **~3.15× faster response** |
-| **Extra dispatch latency** (across 15 wakeups) | **0 ticks** (`0–6`, ±2.68) | 65 ticks (`38–68`, ±12.86) | Eliminates contention stall |
+| **Extra dispatch latency** (across 15 wakeups) | **0 ticks** (`0–6`, ±2.68) | 65 ticks (`38–68`, ±12.86) | Median below one tick of resolution |
 
 ---
 
 ## Quickstart
 
 ### Option A: Docker (Ubuntu 24.04 + RISC-V Toolchain + QEMU)
+
+Pull the prebuilt container image published to GHCR on `main` (non-root `ubuntu` user, RISC-V toolchain, QEMU, and linters):
+
+```bash
+docker pull ghcr.io/boy1lane/xv6-edr-mlfq:main
+docker run --rm -it -v "$PWD:/workspace" ghcr.io/boy1lane/xv6-edr-mlfq:main /bin/bash
+```
+
+Or build locally with Docker Compose:
 
 ```bash
 git clone https://github.com/Boy1Lane/xv6-edr-mlfq.git
@@ -127,7 +139,37 @@ make test-global-pressure # Distributed multi-lineage PID pressure limiter (pres
 make test-persistent-log  # /edr.log persistence across QEMU reboot without fs.img reset
 make test-usertests       # Core MIT xv6 regression suite (usertests -q)
 make test-benchmark       # 5-run MLFQ vs RR benchmark (generates benchmark_results.csv & plot)
+make benchmark-profile CPUS=3 RUNS=20  # Isolated MLFQ / RR4 / RR1 profile
+make ci-compare PREBUILT=prebuilt      # Three paired serial / parallel test measurements
 make fmt-check            # Verify clang-format compliance across all owned C/H sources
+make lint-c               # Run cppcheck static analysis across all owned C/H sources
+```
+
+---
+
+## CI/CD & Supply-Chain Integrity
+
+The workflows pin external actions to commit SHAs and default to read-only repository access. Dependabot tracks actions and the Docker base image.
+
+| Event | Checks and delivery |
+| --- | --- |
+| Pull request to `main` or `master` | Lint, host and release tooling tests, QEMU boot checks, three test shards, quick usertests, Docker smoke test and Trivy. Adding `run-benchmark` starts a run with benchmarks. |
+| Push to `main` or `master` | Same checks plus a five-run benchmark gate. Only `main` promotes the scanned image to GHCR under `main` and `sha-<short-sha>`. |
+| Release workflow dispatched manually | Test a candidate with all gates, including the benchmark. No registry or release publishing, even when dispatched against a tag. |
+| Push a valid release tag such as `v1.2.3` | Reuse the full CI workflow, push and attest the scanned image, then attest and publish the tested tarball and `SHA256SUMS`. |
+
+CI packages both kernels and one pristine filesystem once. Each QEMU job verifies the original archive digest and boots a private disk copy. The image promotion job checks the scanned image ID after import and attests its pushed registry digest. The Docker toolchain smoke build is separate from the release bundle.
+
+The benchmark job uploads raw samples in `benchmark.json` alongside the existing CSV and chart. It warns about changes against comparable successful main builds. The original MLFQ vs RR checks remain mandatory. The separate **Performance dashboard** workflow publishes an Actions artifact after trusted pushes. GitHub Pages is opt-in. The manual **Scheduler profiling** workflow runs a 1–4 CPU matrix outside release gates.
+
+The whitelist key is embedded in both kernels. Packaging always uses the public development key and ignores `EDR_SIGNING_KEY`. Release authenticity comes from GitHub attestations. See the [release and rollback runbook](docs/RUNBOOK.md) for local testing, provenance checks, and recovery.
+
+Verify downloaded release artifacts or container images with:
+
+```bash
+sha256sum -c SHA256SUMS
+gh attestation verify xv6-edr-mlfq-v1.0.0-riscv64.tar.gz --repo Boy1Lane/xv6-edr-mlfq
+gh attestation verify "oci://ghcr.io/boy1lane/xv6-edr-mlfq@${IMAGE_DIGEST}" --repo Boy1Lane/xv6-edr-mlfq
 ```
 
 ---

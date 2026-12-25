@@ -14,6 +14,12 @@ int main(void) {
 
   for (int i = 0; i < NUM_WORKERS; i++) {
     int pid = fork();
+    if (pid < 0) {
+      for (int j = 0; j < i; j++)
+        wait(0);
+      printf("BENCH_FAIL fork\n");
+      exit(1);
+    }
     if (pid == 0) {
       // Worker: pure CPU-bound loop
       volatile int x = 0;

@@ -15,7 +15,11 @@ main()
     printfinit();
     printf("\n");
     printf("xv6 kernel is booting\n");
+    printf("scheduler: %s\n", SCHED_MODE == 1 ? "RR" : "MLFQ");
     printf("\n");
+#ifdef BENCH_RR_ONE
+    printf("benchmark RR quantum: %d\n", QUANTUM_RR);
+#endif
     kinit();         // physical page allocator
     kvminit();       // create kernel page table
     kvminithart();   // turn on paging
