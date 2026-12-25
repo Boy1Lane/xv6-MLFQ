@@ -578,6 +578,14 @@ def test_false_positive():
     print("OK: No false positives during legitimate workloads.")
 
 
+def quarantined_pids(output):
+    # Require an intact ps_monitor row. An alert can split a multi-digit PID
+    # and leave a valid-looking suffix that belongs to a different process.
+    row = (r"^\x1b\[31m([1-9]\d*)\t\d+\t\d+\t\d+\t[A-Z]+\t"
+           r"\[QUARANTINE\]\x1b\[0m$")
+    return [int(pid) for pid in re.findall(row, output, re.MULTILINE)]
+
+
 def release_and_confirm(q, pid):
     # The daemon can interleave alert bytes with the shell's "released" line.
     # Replaying the command can target a process that has already exited.
@@ -624,12 +632,7 @@ def test_unquarantine():
             q.cmd("ps_monitor once\n")
             time.sleep(2)
             q.read()
-            pids = [
-                int(x)
-                for x in re.findall(
-                    r"(\d+)\s+\d+\s+\d+\s+\d+\s+\S+\s+\[QUARANTINE\]", q.output
-                )
-            ]
+            pids = quarantined_pids(q.output)
             if pids:
                 pid = min(pids)
         if pid is None:

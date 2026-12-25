@@ -141,6 +141,14 @@ class PerformanceTests(unittest.TestCase):
             vm.stop.assert_called_once()
             vm.stop.reset_mock()
 
+    def test_quarantine_parser_rejects_interleaved_pid_suffix(self):
+        parse = self.harness["quarantined_pids"]
+        row = "\x1b[31m{}\t0\t0\t0\tRUN\t[QUARANTINE]\x1b[0m"
+        split = row.format("1ed! Re3")
+        self.assertEqual(parse(split), [])
+        self.assertEqual(parse("\n".join([row.format(8), row.format(7), split])), [8, 7])
+        self.assertEqual(parse(row.format(13)[:-1]), [])
+
     def test_release_requires_resumption_and_never_replays_command(self):
         marker = "BOMB_ALIVE_AFTER_RELEASE"
         for output, file_marker, expected in [
