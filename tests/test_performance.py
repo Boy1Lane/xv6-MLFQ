@@ -141,6 +141,22 @@ class PerformanceTests(unittest.TestCase):
             vm.stop.assert_called_once()
             vm.stop.reset_mock()
 
+    def test_release_requires_resumption_and_never_replays_command(self):
+        marker = "BOMB_ALIVE_AFTER_RELEASE"
+        for output, file_marker, expected in [
+            ("unquaranEDtine: pid 2R 3 relALeased\n" + marker, False, True),
+            ("unquarantine: pid 23 released", True, True),
+            ("unquarantine: pid 23 released", False, False),
+            ("unquarantine: pid 23 denied or not found", True, False),
+        ]:
+            with self.subTest(output=output):
+                vm = unittest.mock.Mock(output=output)
+                vm.run_prog.side_effect = [None, marker if file_marker else None]
+                self.assertEqual(self.harness["release_and_confirm"](vm, 23), expected)
+                calls = [call.args[0] for call in vm.run_prog.call_args_list]
+                self.assertEqual(calls[0], "edr-release 23")
+                self.assertEqual(calls.count("edr-release 23"), 1)
+
     def test_dashboard_preserves_data_without_executing_job_names(self):
         data = {"history": [], "repo": "org/project", "job": "</script><script>bad()</script>"}
         with tempfile.TemporaryDirectory() as directory:

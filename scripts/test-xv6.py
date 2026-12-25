@@ -578,6 +578,19 @@ def test_false_positive():
     print("OK: No false positives during legitimate workloads.")
 
 
+def release_and_confirm(q, pid):
+    # The daemon can interleave alert bytes with the shell's "released" line.
+    # Replaying the command can target a process that has already exited.
+    marker = "BOMB_ALIVE_AFTER_RELEASE"
+    q.run_prog(f"edr-release {pid}", rf"denied|{marker}", 10)
+    if "denied" in q.output:
+        return False
+    if marker in q.output:
+        return True
+    # The resumed victim writes the same marker to disk before printing it.
+    return q.run_prog("cat bomb_alive", marker, 15) is not None
+
+
 def test_unquarantine():
     print("Test Administrative Unquarantine & Hold-Mode Flow")
     q = QEMU(True)
@@ -625,26 +638,8 @@ def test_unquarantine():
             continue
         print(f"  attempt {attempt}: quarantined root pid={pid}, releasing via edr-release...")
 
-        m = q.run_prog_checked(f"edr-release {pid}", r"(released|denied)", 15)
-        if m is None or "denied" in m.group(0):
-            print(f"  attempt {attempt}: edr-release failed")
-            time.sleep(12)
-            continue
-
-        deadline = time.time() + 25
-        while time.time() < deadline:
-            time.sleep(1)
-            q.read()
-            if "BOMB_ALIVE_AFTER_RELEASE" in q.output:
-                released_ok = True
-                break
-            m2 = q.run_prog("cat bomb_alive", r"BOMB_ALIVE_AFTER_RELEASE", 5)
-            if m2 is not None:
-                released_ok = True
-                break
-        if released_ok:
-            break
-        time.sleep(12)
+        released_ok = release_and_confirm(q, pid)
+        break
 
     q.run_prog_checked("edr-mode enforce", r"edr-mode: enforce", 10)
     q.stop()
