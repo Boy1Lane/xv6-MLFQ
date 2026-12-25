@@ -623,7 +623,7 @@ def test_unquarantine():
     for attempt in (1, 2):
         q.run_prog("rm bomb_alive", r"\$ ", 5)
         q.clear_output()
-        q.cmd("bomb &\n")
+        q.cmd("bomb once &\n")
         time.sleep(3)
 
         pid = None

@@ -134,7 +134,7 @@ make test-evasion         # Binary-tree & orphan-reparent evasion tests (bomb_tr
 make test-security        # Boot HMAC check, privilege separation, orphan sh, daemon & /edr.log protection (spoof_test)
 make test-mlfq            # Q0->Q2 demotion, cycle-accurate anti-gaming (mlfq_gamer), aging (mlfq_aging)
 make test-false-positive  # Legitimate I/O & paced multi-process load (stressfs, legit_load)
-make test-unquarantine    # Hold-mode policy + root-shell edr-release flow (bomb)
+make test-unquarantine    # Hold-mode policy + root-shell edr-release flow (bomb once)
 make test-global-pressure # Distributed multi-lineage PID pressure limiter (pressure)
 make test-persistent-log  # /edr.log persistence across QEMU reboot without fs.img reset
 make test-usertests       # Core MIT xv6 regression suite (usertests -q)
