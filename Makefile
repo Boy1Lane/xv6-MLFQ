@@ -76,7 +76,7 @@ MARCH := $(shell if $(CC) -march=rv64gc_zicsr_zifencei -mabi=lp64d -E -x c /dev/
 	then echo 'rv64gc_zicsr_zifencei'; \
 	else echo 'rv64gc'; fi)
 
-CFLAGS = -Wall -Werror -Wno-unknown-attributes -O -fno-omit-frame-pointer -ggdb -gdwarf-2
+CFLAGS := -Wall -Werror -Wno-unknown-attributes -O -fno-omit-frame-pointer -ggdb -gdwarf-2
 CFLAGS += -march=$(MARCH) -mabi=lp64d
 CFLAGS += -MD
 CFLAGS += -mcmodel=medany
@@ -198,7 +198,7 @@ clean:
 	$K/kernel fs.img README \
 	$K/whitelist.h .sched-mode .gdbinit \
 	$U/usys.S mkfs/mkfs mkfs/mkfs.exe \
-	tests/test_crypto tests/test_crypto.exe \
+	tests/test_crypto tests/test_crypto.exe tests/test_sched tests/test_sched.exe \
 	test-xv6.out \
 	$(UPROGS)
 	rm -rf scripts/__pycache__ tests/__pycache__
@@ -222,26 +222,26 @@ QEMUOPTS += -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0
 
 # Scheduler mode: 0 = MLFQ (default), 1 = Round-Robin baseline.
 SCHED_MODE ?= 0
+# Only these translation units consume the scheduler flags. Keep userland
+# and the rest of the kernel identical across MLFQ, RR and RR1 builds.
+SCHED_OBJS := $K/main.o $K/proc.o $K/trap.o
 SCHED_KEY := $(SCHED_MODE)
 ifeq ($(SCHED_MODE),1)
-CFLAGS += -DSCHED_MODE=1
+$(SCHED_OBJS): private CFLAGS += -DSCHED_MODE=1
 ifeq ($(BENCH_RR_ONE),1)
-CFLAGS += -DBENCH_RR_ONE
+$(SCHED_OBJS): private CFLAGS += -DBENCH_RR_ONE
 SCHED_KEY := rr-one
 endif
 endif
 
 .PHONY: sched-force
-sched-force:
+.sched-mode: sched-force
 	@if [ "$$(cat .sched-mode 2>/dev/null)" != "$(SCHED_KEY)" ]; then \
-		echo "== Scheduler mode -> $(SCHED_KEY): rebuilding kernel objects =="; \
+		echo "== Scheduler mode -> $(SCHED_KEY): rebuilding scheduler objects =="; \
 		printf "%s" "$(SCHED_KEY)" > .sched-mode; \
 	fi
 
-.sched-mode: sched-force
-	@test -f $@ || touch $@
-
-$(OBJS): .sched-mode
+$(SCHED_OBJS): .sched-mode
 
 qemu: check-qemu-version $K/kernel fs.img
 	$(QEMU) $(QEMUOPTS)
@@ -291,8 +291,8 @@ help:
 	@echo "Usage:"
 	@echo "  make qemu                 Build and boot xv6 with MLFQ Scheduler (-smp $(CPUS))"
 	@echo "  make qemu-rr              Build and boot xv6 with Round-Robin Baseline"
-	@echo "  make test                 Run host crypto unit tests + full QEMU suite"
-	@echo "  make test-unit            Run host C unit tests for SHA-256 & HMAC-SHA256"
+	@echo "  make test                 Run host unit tests + full QEMU suite"
+	@echo "  make test-unit            Run scheduler and crypto unit tests"
 	@echo "  make test-usertests       Run quick core xv6 usertests"
 	@echo "  make test-edr             Run EDR fork-bomb detection & quarantine test"
 	@echo "  make test-evasion         Run binary-tree & orphan fork-bomb evasion tests"
@@ -315,6 +315,10 @@ help:
 test-unit:
 	$(HOST_CC) -Wall -Werror -O2 -I. -o tests/test_crypto tests/test_crypto.c kernel/sha256.c
 	./tests/test_crypto
+	$(HOST_CC) -Wall -Werror -O2 -I. -o tests/test_sched tests/test_sched.c
+	./tests/test_sched
+	$(HOST_CC) -Wall -Werror -O2 -I. -DSCHED_MODE=1 -o tests/test_sched tests/test_sched.c
+	./tests/test_sched
 
 test: test-unit
 	python3 scripts/test-xv6.py all
@@ -379,7 +383,9 @@ FMT_FILES = \
 	user/multitest.c \
 	user/bench_rr.c \
 	user/bench_int.c \
-	tests/test_crypto.c
+	tests/test_crypto.c \
+	kernel/sched.h \
+	tests/test_sched.c
 
 fmt:
 	clang-format -i $(FMT_FILES)

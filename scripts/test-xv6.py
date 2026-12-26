@@ -100,8 +100,8 @@ class QEMU(object):
             pass
 
     def wait_boot(self):
-        deadline = time.time() + 60
-        while time.time() < deadline:
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
             if self.proc.poll() is not None:
                 time.sleep(0.1)
                 self.read()
@@ -109,10 +109,12 @@ class QEMU(object):
                     f"ERROR: QEMU process terminated early with exit code {self.proc.returncode}:\n{self.output}"
                 )
                 self.error()
-            time.sleep(0.3)
-            self.read()
-            # On SMP, the two prompt bytes can straddle the daemon's output.
-            if "$" in self.output.partition("xv6 kernel is booting")[2]:
+            self.read(timeout=0.3)
+            # sh writes "$ " one byte at a time. Sending input on '$' alone
+            # can leave the space at the start of the first command's output.
+            # The daemon may print between the two bytes on SMP.
+            boot = self.output.partition("xv6 kernel is booting")[2]
+            if " " in boot.partition("$")[2]:
                 return True
         print(f"ERROR: QEMU boot timeout after 60s:\n{self.output}")
         self.error()
@@ -204,21 +206,24 @@ class QEMU(object):
         if self._reader_thread.is_alive():
             raise RuntimeError('QEMU console still open after shutdown')
 
-    def read(self):
-        updated = False
+    def read(self, timeout=0):
+        # Wait only for the first chunk. Drain the rest without adding a delay
+        # per serial fragment, and keep the default non-blocking for snapshots.
+        try:
+            chunk = self._queue.get(timeout=timeout)
+        except queue.Empty:
+            return
+        self.outbytes.extend(chunk)
         while True:
             try:
-                chunk = self._queue.get_nowait()
-                self.outbytes.extend(chunk)
-                updated = True
+                self.outbytes.extend(self._queue.get_nowait())
             except queue.Empty:
                 break
-        if updated:
-            self.output = (
-                self.outbytes.decode("utf-8", "replace")
-                .replace("\r\n", "\n")
-                .replace("\r", "")
-            )
+        self.output = (
+            self.outbytes.decode("utf-8", "replace")
+            .replace("\r\n", "\n")
+            .replace("\r", "")
+        )
 
     def lines(self):
         return self.output.splitlines()
@@ -273,13 +278,15 @@ class QEMU(object):
         self.outbytes = bytearray()
 
     def wait_daemon(self, timeout=25):
-        deadline = time.time() + timeout
-        while time.time() < deadline:
-            self.read()
-            banner = re.sub(r"[\s$]+", "", self.output)
-            if "edr_daemon:startedsuccessfully" in banner:
+        deadline = time.monotonic() + timeout
+        while True:
+            banner = re.sub(r"[ \t$]+", "", self.output)
+            if "edr_daemon:startedsuccessfullyinbackground.\n" in banner:
                 return True
-            time.sleep(0.3)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            self.read(timeout=remaining)
         print("FAIL: EDR daemon failed to start within timeout")
         self.stop()
         sys.exit(1)
@@ -287,10 +294,9 @@ class QEMU(object):
     def run_prog(self, cmdline, pattern, timeout):
         self.clear_output()
         self.cmd(cmdline + "\n")
-        deadline = time.time() + timeout
-        while time.time() < deadline:
-            time.sleep(0.3)
-            self.read()
+        deadline = time.monotonic() + timeout
+        while (remaining := deadline - time.monotonic()) > 0:
+            self.read(timeout=remaining)
             m = re.search(pattern, self.output, re.MULTILINE)
             if m:
                 return m
@@ -735,7 +741,7 @@ def test_smoke():
         q.wait_daemon()
         if "entries verified (HMAC-SHA256)" not in q.output:
             q.error("whitelist verification")
-        if not q.run_prog("ps_monitor once", r"^PID\s+Q\s+TICKS\s+TOTAL\s+STATE", 10):
+        if not q.run_prog("ps_monitor once", r"^ ?PID\s+Q\s+TICKS\s+TOTAL\s+STATE", 10):
             q.error("ps_monitor once")
         q.stop()
         print(f"{target}: boot, whitelist, daemon and shell OK")

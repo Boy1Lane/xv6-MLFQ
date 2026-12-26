@@ -25,6 +25,10 @@ With three harts, MLFQ reduced median response time by 68.3% against RR4 and 25.
 - `bench_int` measures 15 sleeps of two ticks under load from six workers. The existing mean response per run is truncated to one decimal place. The median uses those run means. P95 uses the nearest rank across all individual extra delays, each equal to `max(0, response - 2)`. For three harts the sample contains 75 wakeups per mode. Zero ticks is the timer's resolution limit.
 - Modes run in fixed order, one fresh VM per mode and multiple repetitions in each. The benchmark records measurements after the timed loop. Repetitions share a VM and can be correlated. Avoid running other heavy jobs during dedicated profiling.
 
+### Single-pass selection check
+
+A separate three-hart check used five samples per mode on the same local toolchain. Both `41e26d5` and the updated MLFQ kernel recorded a median of 2.0 ticks per interactive iteration and P95 extra delay of 0 ticks. In the final run RR4 recorded 5.8 ticks and P95 of 7 ticks. CPU medians were 9 ticks for both modes on the baseline and 8 ticks for both on the final run. Both moved together, so the one-tick change cannot be attributed to the picker. The measurable kernel improvement is the [reduction in lock acquisitions per scan](ARCHITECTURE.md#11-priority-levels--time-quanta).
+
 ### Repeat or check a regression
 
 ```bash
@@ -39,6 +43,20 @@ The normal path still produces the original two-mode CSV and plot plus `benchmar
 The blocking check requires a strictly smaller MLFQ interactive median and at most 1.5 times RR4 CPU ticks. An additional history check searches the 12 most recent completed main pushes for an earlier successful, different commit with matching workload, sample count, scheduler settings, host architecture, runner image family, CPU counts, QEMU and GCC. A rise above 15% in CPU time, interactive response or P95 triggers a warning. A positive P95 after zero is reported in ticks. The 15% default is a provisional noise allowance. Calibrate it using comparable runner data before making it mandatory. Missing history, including expired artifacts, skips this advisory comparison. Locally, `--strict` fails on a regression or a missing compatible baseline.
 
 ## Delivery
+
+### Scheduler build and console timings
+
+Five alternating pairs on the same Docker host compared revision `41e26d5` with the single-pass picker and updated build and test scripts. The host reported 12 CPUs, GCC 13.2.0 and QEMU 8.2.2. Each cell gives median wall seconds with the observed range in parentheses.
+
+| Operation | Baseline | Updated | Median reduction |
+| --- | ---: | ---: | ---: |
+| Clean package with both kernels | 4.566 (3.747–5.229) | 1.947 (1.886–2.156) | 57.4% |
+| Switch from RR to RR1 after packaging | 1.155 (1.044–1.391) | 0.226 (0.203–0.249) | 80.4% |
+| Boot and smoke-test both kernels | 1.930 (1.918–1.964) | 1.045 (0.992–1.102) | 45.9% |
+
+The package script defaults to two build jobs. Set `BUILD_JOBS=1` for a serial build. Switching schedulers recompiles three objects instead of 29. Clean builds matched the incremental kernel and disk byte for byte in all three modes.
+
+To repeat, time `bash scripts/package.sh v0.0.0-lab` in separate clean checkouts, then time `make kernel/kernel SCHED_MODE=1 BENCH_RR_ONE=1` immediately after each package. For the console comparison, run each revision's `scripts/test-xv6.py --prebuilt prebuilt smoke` from the same updated checkout against the same unpacked bundle. The harness waits for console data instead of sleeping for 300 ms on each read. Forty additional smoke runs passed after the split-prompt fix. These local timings cover individual operations. Hosted runner usage requires separate workflow measurements.
 
 ### Controlled local comparisons
 

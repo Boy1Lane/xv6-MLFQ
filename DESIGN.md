@@ -66,7 +66,7 @@
 
 | Test Suite | Coverage | Result |
 | :--- | :--- | :--- |
-| `make test-unit` | FIPS 180-4 SHA-256, RFC 4231 HMAC-SHA256, `ct_memcmp` | **PASS** |
+| `make test-unit` | MLFQ and RR selection, lock counts, candidate revalidation, FIPS 180-4 SHA-256, RFC 4231 HMAC-SHA256, `ct_memcmp` | **PASS** |
 | `make test-edr` | Rapid fork-bomb detection & quarantine (`multitest`) | **PASS** |
 | `make test-evasion` | Binary-tree (`bomb_tree`) & orphan-reparent (`bomb_orphan`) containment | **PASS** |
 | `make test-security` | Boot HMAC banner, `unquarantine`/`edr_ctl`/`kill(1,2)` denial, `/edr.log` tamper resistance, non-init daemon & orphan `exec("/sh")` spoofing (`spoof_test`) | **PASS** |

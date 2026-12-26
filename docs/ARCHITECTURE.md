@@ -6,7 +6,7 @@ This document describes the internal design, data structures, concurrency guaran
 
 ## 1. Multi-Level Feedback Queue (MLFQ) CPU Scheduler
 
-Implemented across `kernel/proc.c`, `kernel/proc.h`, and `kernel/trap.c`, the scheduler replaces stock xv6's flat round-robin loop with a 3-level preemptive priority scheduler while keeping a compile-time Round-Robin baseline (`SCHED_MODE=1`).
+Implemented across `kernel/proc.c`, `kernel/sched.h`, `kernel/proc.h`, and `kernel/trap.c`, the scheduler replaces stock xv6's flat round-robin loop with a 3-level preemptive priority scheduler while keeping a compile-time Round-Robin baseline (`SCHED_MODE=1`).
 
 ### 1.1 Priority Levels & Time Quanta
 
@@ -17,6 +17,10 @@ Implemented across `kernel/proc.c`, `kernel/proc.h`, and `kernel/trap.c`, the sc
 | Queue 2 (`priority == 2`) | `QUANTUM_2` = 8 ticks | Long CPU-bound tasks (Round-Robin within Q2) |
 
 Each CPU maintains a per-hart, per-level round-robin scan cursor `rr_cursor[MLFQ_LEVELS]` inside `struct cpu`, avoiding shared mutable scan indices across harts. `scheduler()` skips processes marked `is_sandboxed == 2 && killed == 0`, preventing quarantined trees from consuming CPU slices.
+
+`pick_runnable()` scans the process table once in Q0 cursor order. It returns the first eligible Q0 process with its lock held. For lower queues it remembers the highest priority encountered and breaks ties by circular distance from that queue's cursor. After scanning, it locks the candidate again and checks its state, quarantine status and priority. If another hart changed eligibility or priority, the picker retries after allowing pending interrupts. It holds at most one process lock at a time.
+
+For a stable table of 64 slots, an idle scan takes 64 process lock acquisitions (previously 192). Selecting a Q1 or Q2 process takes 65 including the recheck. The bound applies per attempt. Concurrent changes can force a retry.
 
 ### 1.2 Cycle-Accurate Anti-Gaming Accounting
 
@@ -37,7 +41,7 @@ Short interactive tasks (`sleep()` after microseconds of user work) accrue negli
 
 ### 1.4 Round-Robin Baseline Toggle (`SCHED_MODE=1`)
 
-Building with `SCHED_MODE=1` (`make qemu-rr`) switches `scheduler()` and `mlfq_tick()` to a single-queue Round-Robin policy (`QUANTUM_RR = 4` ticks) without priority demotion or aging. A `.sched-mode` stamp file forces object recompilation whenever `SCHED_MODE` changes.
+Building with `SCHED_MODE=1` (`make qemu-rr`) switches `scheduler()` and `mlfq_tick()` to a single-queue Round-Robin policy (`QUANTUM_RR = 4` ticks) without priority demotion or aging. The `.sched-mode` stamp distinguishes MLFQ, RR and RR1. Only `main.o`, `proc.o` and `trap.o` consume mode flags. Add any future consumers to `SCHED_OBJS` in the Makefile. Ordinary source and header dependencies still apply.
 
 ---
 
