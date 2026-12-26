@@ -44,7 +44,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout Codebase
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Toolchain & QEMU RISC-V (staged APT)
         uses: ./.github/actions/setup-xv6-toolchain
@@ -96,7 +96,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout Codebase
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Toolchain & QEMU RISC-V (staged APT)
         uses: ./.github/actions/setup-xv6-toolchain
@@ -127,7 +127,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Checkout Codebase
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Toolchain & QEMU RISC-V (staged APT)
         uses: ./.github/actions/setup-xv6-toolchain
@@ -162,7 +162,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout Codebase
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -286,7 +286,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout Codebase
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Toolchain & QEMU RISC-V (staged APT)
         uses: ./.github/actions/setup-xv6-toolchain
