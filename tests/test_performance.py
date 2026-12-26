@@ -2,6 +2,7 @@
 
 import copy
 import json
+import queue
 import re
 from pathlib import Path
 import runpy
@@ -30,6 +31,45 @@ class PerformanceTests(unittest.TestCase):
         self.assertEqual(re.search(pattern, "BENCH_DONE total_ticks=14\n")[1], "14")
         partial = "INTERACTIVE_DONE response_ticks=30 latency_ticks=0 avg_x10=2"
         self.assertIsNone(re.search(self.harness["INTERACTIVE_RESULT"], partial))
+
+    def test_boot_waits_for_the_second_prompt_byte(self):
+        vm = object.__new__(self.harness["QEMU"])
+        vm.proc = unittest.mock.Mock()
+        vm.proc.poll.return_value = None
+        vm.output = "xv6 kernel is booting\nedr_daemon: started successfully in background.\n$"
+
+        def deliver_space(timeout):
+            if vm.read.call_count == 2:
+                vm.output += " "
+
+        vm.read = unittest.mock.Mock(side_effect=deliver_space)
+        with patch("time.monotonic", side_effect=[0, 1, 2, 61]):
+            self.assertTrue(vm.wait_boot())
+        self.assertEqual(vm.read.call_count, 2)
+
+    def test_console_waits_for_data_and_drains_split_lines(self):
+        vm = object.__new__(self.harness["QEMU"])
+        vm.outbytes = bytearray()
+        vm.output = ""
+        vm.transcript = []
+        vm._queue = queue.Queue()
+        vm._queue.put(b"edr_daemon: started successfully")
+        vm.read()
+        vm._queue.put(b" in back$ ground.\r\n")
+
+        def reply(command):
+            vm._queue.put(b"BENCH_DONE total_ticks=1")
+            vm._queue.put(b"4\r\n")
+
+        vm.cmd = unittest.mock.Mock(side_effect=reply)
+        with patch("time.sleep", side_effect=AssertionError):
+            self.assertTrue(vm.wait_daemon(timeout=1))
+            result = vm.run_prog("bench_rr", self.harness["CPU_RESULT"], 1)
+        self.assertEqual(result[1], "14")
+        self.assertEqual(vm.output, "BENCH_DONE total_ticks=14\n")
+        vm.cmd.assert_called_once_with("bench_rr\n")
+        vm.read()
+        self.assertEqual(vm.output, result[0])
 
     def test_latency_is_over_wakeups(self):
         wake = self.harness["wake_samples"]
@@ -140,6 +180,30 @@ class PerformanceTests(unittest.TestCase):
             self.assertEqual(error.exception.code, 1)
             vm.stop.assert_called_once()
             vm.stop.reset_mock()
+
+    def test_quarantine_parser_rejects_interleaved_pid_suffix(self):
+        parse = self.harness["quarantined_pids"]
+        row = "\x1b[31m{}\t0\t0\t0\tRUN\t[QUARANTINE]\x1b[0m"
+        split = row.format("1ed! Re3")
+        self.assertEqual(parse(split), [])
+        self.assertEqual(parse("\n".join([row.format(8), row.format(7), split])), [8, 7])
+        self.assertEqual(parse(row.format(13)[:-1]), [])
+
+    def test_release_requires_resumption_and_never_replays_command(self):
+        marker = "BOMB_ALIVE_AFTER_RELEASE"
+        for output, file_marker, expected in [
+            ("unquaranEDtine: pid 2R 3 relALeased\n" + marker, False, True),
+            ("unquarantine: pid 23 released", True, True),
+            ("unquarantine: pid 23 released", False, False),
+            ("unquarantine: pid 23 denied or not found", True, False),
+        ]:
+            with self.subTest(output=output):
+                vm = unittest.mock.Mock(output=output)
+                vm.run_prog.side_effect = [None, marker if file_marker else None]
+                self.assertEqual(self.harness["release_and_confirm"](vm, 23), expected)
+                calls = [call.args[0] for call in vm.run_prog.call_args_list]
+                self.assertEqual(calls[0], "edr-release 23")
+                self.assertEqual(calls.count("edr-release 23"), 1)
 
     def test_dashboard_preserves_data_without_executing_job_names(self):
         data = {"history": [], "repo": "org/project", "job": "</script><script>bad()</script>"}

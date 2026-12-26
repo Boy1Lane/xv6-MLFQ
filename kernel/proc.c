@@ -6,6 +6,7 @@
 #include "sleeplock.h"
 #include "proc.h"
 #include "defs.h"
+#include "sched.h"
 
 struct cpu cpus[NCPU];
 
@@ -533,66 +534,19 @@ scheduler(void)
   c->proc = 0;
 
   for(;;){
-    intr_on();
-    intr_off();
-
-    int found = 0;
-
-#if SCHED_MODE == 1
-    int start = c->rr_cursor[0];
-    for(int i = 0; i < NPROC; i++){
-      int idx = (start + 1 + i) % NPROC;
-      p = &proc[idx];
-      acquire(&p->lock);
-      if(p->state == RUNNABLE && !(p->is_sandboxed == 2 && p->killed == 0)){
-        p->state = RUNNING;
-        p->dispatch_time = r_time();
-        c->proc = p;
-        c->rr_cursor[0] = idx;
-        swtch(&c->context, &p->context);
-        c->proc = 0;
-        found = 1;
-        release(&p->lock);
-        break;
-      }
-      release(&p->lock);
-    }
-#else
-    // Scan priority queues from highest (0) to lowest (MLFQ_LEVELS - 1).
-    for(int pr = 0; pr < MLFQ_LEVELS; pr++){
-      int start = c->rr_cursor[pr];
-      for(int i = 0; i < NPROC; i++){
-        int idx = (start + 1 + i) % NPROC;
-        p = &proc[idx];
-        acquire(&p->lock);
-        if(p->state == RUNNABLE && p->priority == pr){
-          if(p->is_sandboxed == 2 && p->killed == 0){
-            release(&p->lock);
-            continue;
-          }
-
-          p->state = RUNNING;
-          p->dispatch_time = r_time();
-          c->proc = p;
-          c->rr_cursor[pr] = idx;
-          swtch(&c->context, &p->context);
-
-          c->proc = 0;
-          found = 1;
-
-          release(&p->lock);
-          goto end_scan;
-        }
-        release(&p->lock);
-      }
-    }
-
-end_scan:
-#endif
-    if(found == 0){
+    p = pick_runnable(c, proc);
+    if(p == 0){
       // Nothing to run; halt core until next interrupt.
       asm volatile("wfi");
+      continue;
     }
+    p->state = RUNNING;
+    p->dispatch_time = r_time();
+    c->proc = p;
+    c->rr_cursor[SCHED_MODE == 1 ? 0 : p->priority] = p - proc;
+    swtch(&c->context, &p->context);
+    c->proc = 0;
+    release(&p->lock);
   }
 }
 
@@ -727,9 +681,10 @@ void
 wakeup(void *chan)
 {
   struct proc *p;
+  struct proc *self = myproc();
 
   for(p = proc; p < &proc[NPROC]; p++) {
-    if(p != myproc()){
+    if(p != self){
       acquire(&p->lock);
       if(p->state == SLEEPING && p->chan == chan) {
         p->state = RUNNABLE;
@@ -868,9 +823,7 @@ has_higher_priority(int priority)
   struct proc *p;
   for(p = proc; p < &proc[NPROC]; p++){
     acquire(&p->lock);
-    int eligible = (p->state == RUNNABLE) &&
-                   !(p->is_sandboxed == 2 && p->killed == 0) &&
-                   (p->priority < priority);
+    int eligible = schedulable(p) && p->priority < priority;
     release(&p->lock);
     if(eligible){
       return 1;

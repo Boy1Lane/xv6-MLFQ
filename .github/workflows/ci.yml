@@ -49,7 +49,7 @@ jobs:
       - name: Install Toolchain & QEMU RISC-V (staged APT)
         uses: ./.github/actions/setup-xv6-toolchain
 
-      - name: Run Host Crypto Unit Tests
+      - name: Run Host Scheduler and Crypto Unit Tests
         run: make test-unit
 
       - name: Test release tooling

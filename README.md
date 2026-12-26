@@ -127,14 +127,14 @@ make qemu-rr
 ## Verification & Test Targets
 
 ```bash
-make test-unit            # Host C unit tests: FIPS 180-4 SHA-256, RFC 4231 HMAC-SHA256, ct_memcmp
+make test-unit            # Host checks for MLFQ, RR, SHA-256, HMAC-SHA256 and ct_memcmp
 make test                 # Host unit tests + full QEMU security/scheduler suite
 make test-edr             # Classic rapid fork-bomb detection & quarantine (multitest)
 make test-evasion         # Binary-tree & orphan-reparent evasion tests (bomb_tree, bomb_orphan)
 make test-security        # Boot HMAC check, privilege separation, orphan sh, daemon & /edr.log protection (spoof_test)
 make test-mlfq            # Q0->Q2 demotion, cycle-accurate anti-gaming (mlfq_gamer), aging (mlfq_aging)
 make test-false-positive  # Legitimate I/O & paced multi-process load (stressfs, legit_load)
-make test-unquarantine    # Hold-mode policy + root-shell edr-release flow (bomb)
+make test-unquarantine    # Hold-mode policy + root-shell edr-release flow (bomb once)
 make test-global-pressure # Distributed multi-lineage PID pressure limiter (pressure)
 make test-persistent-log  # /edr.log persistence across QEMU reboot without fs.img reset
 make test-usertests       # Core MIT xv6 regression suite (usertests -q)
